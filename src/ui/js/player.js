@@ -10,15 +10,13 @@ import { toast } from './ui.js';
 
 export const P = { uri: '', name: '', artist: '', playing: false, duration: 0, shuffle: false, repeat: 'off', volume: 50, devices: [], next: [], context: null, liked: false, live: false, ready: false };
 export const flow = { on: false, list: [], natural: [], idx: 0, fed: 0, ctx: null, shuffle: false, seen: false, since: 0, gen: 0 };
-let solo = null;                     // solo.js, when Peegify plays by itself instead of through the Spotify app
-export const playSolo = s => { solo = s; };
 let fromQueue = '';                  // the current song, if it came out of the queue
 let changing = 0;                    // a new list is starting and the queue still holds the old one
 let ours = [];                       // songs Peegify put in Spotify's queue that have not played yet
 const AHEAD = 3;
 const subs = new Set();
 export const onPlayer = fn => subs.add(fn);
-export const tell = what => subs.forEach(fn => fn(what));
+const tell = what => subs.forEach(fn => fn(what));
 
 // ------------------------------------------------------------ clock
 let anchor = { pos: 0, at: Date.now() }, seen = {};
@@ -26,8 +24,6 @@ export const position = () => {
   const p = P.playing ? anchor.pos + Date.now() - anchor.at : anchor.pos;
   return Math.max(0, Math.min(p, P.duration || p));
 };
-
-export const setClock = pos => { anchor = { pos, at: Date.now() }; };
 
 function onMedia(d) {
   P.live = d.has;
@@ -48,7 +44,6 @@ const serial = fn => (chain = chain.then(fn).catch(e => toast(e.message, 'bad'))
 
 let syncing = false, again = false;
 export function sync() {
-  if (solo) return;
   if (syncing) { again = true; return; }
   syncing = true;
   serial(async () => {
@@ -157,7 +152,7 @@ export function mixUp(uris) {
 }
 
 // closing Peegify leaves the music running; opening it again picks the same list back up
-export const keep = () => localStorage.setItem('peegify.flow', JSON.stringify({ list: flow.list, natural: flow.natural, idx: flow.idx, ctx: flow.ctx, shuffle: flow.shuffle }));
+const keep = () => localStorage.setItem('peegify.flow', JSON.stringify({ list: flow.list, natural: flow.natural, idx: flow.idx, ctx: flow.ctx, shuffle: flow.shuffle }));
 let resumed = false;
 function resume(uri) {
   if (resumed) return;
@@ -174,7 +169,6 @@ function resume(uri) {
 }
 
 function begin() {
-  if (solo) { solo.begin(); return; }
   resumed = true; keep();
   const gen = ++flow.gen, uri = flow.list[flow.idx];
   Object.assign(flow, { on: true, seen: false, since: Date.now(), fed: flow.idx + 1 });
@@ -188,11 +182,11 @@ function begin() {
     await topUp();
   }).then(() => { changing--; sync(); });
 }
-export function showNow(uri, late) {
+function showNow(uri) {
   const m = meta.get(uri);
-  if (!m && !solo) return;
-  Object.assign(P, { uri, name: m?.name || '…', artist: (m?.artists || []).map(a => a.name).join(', '), duration: m?.dur || 0 });
-  if (!late) { P.playing = true; anchor = { pos: 0, at: Date.now() }; }
+  if (!m) return;
+  Object.assign(P, { uri, name: m.name, artist: m.artists.map(a => a.name).join(', '), duration: m.dur, playing: true });
+  anchor = { pos: 0, at: Date.now() };
   tell('track'); tell('state');
   checkLiked(uri);
 }
@@ -208,7 +202,6 @@ export function playList(uris, index, ctx, opts = {}) {
   begin();
 }
 export function playTrack(uri) {
-  if (solo) { solo.playTrack(uri); return; }
   localStorage.removeItem('peegify.flow');
   flow.on = false; const gen = ++flow.gen;
   P.context = null; call('upcoming');
@@ -231,17 +224,14 @@ const media = async (what, value) => { if (!(await call('media', what, value ?? 
 const quiet = p => p.catch(e => toast(e.message, 'bad'));
 
 export function toggle() {
-  if (solo) { solo.toggle(); return; }
   if (P.live) { quiet(media('toggle')); return; }
   quiet(cli(P.playing ? 'pause' : 'play').then(sync));
 }
 export function next() {
-  if (solo) { solo.next(); return; }
   if (flow.on && (changing || !ours.length) && flow.idx + 1 < flow.list.length) { flow.idx++; begin(); return; }
   quiet(P.live ? media('next') : cli('next').then(sync));
 }
 export function previous() {
-  if (solo) { solo.previous(); return; }
   if (position() > 3000 || (flow.on && flow.idx === 0)) { seek(0); return; }
   if (flow.on) { flow.idx--; begin(); return; }
   quiet(P.live ? media('previous') : cli('previous').then(sync));
@@ -249,13 +239,11 @@ export function previous() {
 export function seek(ms) {
   if (!P.uri) return;
   ms = Math.round(Math.max(0, Math.min(ms, P.duration || ms)));
-  if (solo) { solo.seek(ms); return; }
   anchor = { pos: ms, at: Date.now() };
   tell('state');
   quiet(cli('seek', ms));
 }
 export function setShuffle(on) {
-  if (solo) { solo.shuffle(on); return; }
   if (!flow.on) { quiet(P.live ? media('shuffle', on ? 1 : 0) : cli('shuffle', on ? 'on' : 'off')); P.shuffle = on; tell('state'); return; }
   const now = flow.list[flow.idx];
   flow.shuffle = P.shuffle = on;
@@ -268,7 +256,6 @@ export function setShuffle(on) {
 export function cycleRepeat() {
   const order = ['off', 'context', 'track'], to = order[(order.indexOf(P.repeat) + 1) % 3];
   P.repeat = to; tell('state');
-  if (solo) { solo.repeat(to); return; }
   quiet(cli('repeat', to));
 }
 
@@ -278,35 +265,47 @@ export async function setVolume(v) {
   wanted = P.volume; tell('volume');
   if (sending) return;
   sending = true;
-  try { while (wanted !== null) { const w = wanted; wanted = null; await (solo ? solo.volume(w) : cli('volume', (w / 100).toFixed(2))); } }
+  try { while (wanted !== null) { const w = wanted; wanted = null; await cli('volume', (w / 100).toFixed(2)); } }
   catch (e) { toast(e.message, 'bad'); } finally { sending = false; }
 }
 export async function loadDevices() {
   const r = await cliJson('devices', 'list');
   P.devices = r.devices || [];
   const d = P.devices.find(x => x.is_active) || P.devices.find(x => x.is_self);
-  if (d && !sending && !solo) P.volume = d.volume;
+  if (d && !sending) P.volume = d.volume;
   tell('volume');
 }
-export const moveTo = d => quiet((solo ? solo.moved(d).then(done => done || cli('devices', 'transfer', d.device_id)) : cli('devices', 'transfer', d.device_id)).then(() => { toast('Playing on ' + d.name); setTimeout(() => { quiet(loadDevices()); sync(); }, 800); }));
+export const moveTo = d => quiet(cli('devices', 'transfer', d.device_id).then(() => { toast('Playing on ' + d.name); setTimeout(() => { quiet(loadDevices()); sync(); }, 800); }));
 
 // ------------------------------------------------------------ queue and likes
-export const enqueue = (uri, name) => solo ? (solo.enqueue(uri), toast(`Added ${name} to the queue`)) : serial(async () => { await cli('queue', 'add', uri); toast(`Added ${name} to the queue`); }).then(sync);
-export const playNext = (uri, name) => solo ? (solo.enqueue(uri, true), toast(`${name} plays next`)) : serial(async () => {
-  await cli('queue', 'add', uri);
-  const q = (await cliJson('queue', 'list')).next_tracks || [];
-  const at = q.findLastIndex(t => t.provider === 'queue' && t.uri === uri);
-  if (at > 0) await cli('queue', 'move', at, 0);
-  toast(`${name} plays next`);
-}).then(sync);
-export const unqueue = i => solo ? solo.unqueue(i) : serial(() => cli('queue', 'remove', i)).then(sync);
-export const moveQueued = (from, to) => solo ? solo.moveQueued(from, to) : serial(() => cli('queue', 'move', from, to)).then(sync);
-export const playQueued = i => solo ? solo.playQueued(i) : serial(async () => { if (i) await cli('queue', 'move', i, 0); await media('next'); }).then(sync);
+export const enqueue = (uri, name) => serial(async () => { await cli('queue', 'add', uri); toast(`Added ${name} to the queue`); }).then(sync);
+// While an album or playlist started in Spotify itself plays, taking a song out of the queue or moving one (CLI 1.3.14) turns the whole
+// queue into songs of that list, behind its next song. So there the queue is taken out completely and added again in the new order.
+const upNext = async () => (await cliJson('queue', 'list')).next_tracks || [];
+async function reorder(change) {
+  const was = (await upNext()).filter(t => t.provider === 'queue').map(t => t.uri), want = change([...was]);
+  let k = 0; while (k < was.length && was[k] === want[k]) k++;
+  if (k < was.length) { if (!flow.on) k = 0; await takeOut(was.slice(k), k, was.length + 1); }
+  for (const uri of want.slice(k)) await cli('queue', 'add', uri);
+}
+async function takeOut(uris, from, to) {
+  while (uris.length) {
+    const q = await upNext(), i = q.slice(0, to).findLastIndex((t, n) => n >= from && uris.includes(t.uri));
+    if (i < 0) return;
+    uris.splice(uris.indexOf(q[i].uri), 1);
+    await cli('queue', 'remove', i);
+  }
+}
+const lift = (from, to) => a => { a.splice(to, 0, ...a.splice(from, 1)); return a; };
+export const playNext = (uri, name) => serial(async () => { await reorder(a => [uri, ...a]); toast(`${name} plays next`); }).then(sync);
+export const unqueue = i => { P.next.splice(i, 1); return serial(() => reorder(a => a.filter((_, n) => n !== i))).then(sync); };
+export const moveQueued = (from, to) => { lift(from, to)(P.next); tell('queue'); return serial(() => reorder(lift(from, to))).then(sync); };
+export const playQueued = i => serial(async () => { await reorder(lift(i, 0)); if (P.live) await media('next'); else await cli('next'); }).then(sync);
 export function jumpFlow(i) { flow.idx = i; begin(); }
 export function moveFlow(from, to) { flow.list.splice(to, 0, ...flow.list.splice(from, 1)); keep(); tell('queue'); }
 export function dropFlow(i) { flow.list.splice(i, 1); keep(); tell('queue'); }
 
-export async function checkLiked(uri) {
+async function checkLiked(uri) {
   try { const r = await cliJson('library', 'contains', uri); if (P.uri === uri) { P.liked = !!r.contains?.[uri]; tell('liked'); } } catch { /* the heart stays as it was */ }
 }
 export async function setLiked(uri, on, name) {
@@ -316,7 +315,6 @@ export async function setLiked(uri, on, name) {
 }
 
 export async function startPlayer() {
-  if (solo) { await solo.startSolo(); P.ready = true; loadDevices().catch(() => {}); return; }
   on('media', onMedia);
   onMedia(await call('media.state'));
   sync();

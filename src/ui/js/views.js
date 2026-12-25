@@ -1,10 +1,9 @@
 // The middle of the window: tabs, home, lists, artists.
 import { cli, cliJson } from './bridge.js';
-import { detail, details, enrich, forget, image, inLibrary, kind, library, loadLibrary, meta, tracksOf } from './data.js';
+import { detail, details, forget, image, inLibrary, kind, library, loadLibrary, meta, tracksOf } from './data.js';
 import { colorsOf } from './fx.js';
 import { P, playList, playTrack } from './player.js';
 import { settings } from './store.js';
-import { artistAlbums } from './web.js';
 import { $, h, icon, num, span, time, toast } from './ui.js';
 
 const ROW = 54;
@@ -143,27 +142,26 @@ async function artist(el, r, still) {
   el.innerHTML = '<div class="wait"><i></i><i></i><i></i></div>';
   const m = await detail(r.uri);
   if (!m) throw new Error('Spotify does not know this artist');
-  const by = `artist:"${m.name.replace(/"/g, '')}"`, web = settings.engine === 'web';
+  const by = `artist:"${m.name.replace(/"/g, '')}"`;
   const [songs, albums, about] = await Promise.all([
-    cliJson('search', by, '--type', 'track', '--limit', 40), web ? artistAlbums(r.uri).then(albums => ({ albums })) : cliJson('search', by, '--type', 'album', '--limit', 50), cliJson('search', m.name, '--type', 'playlist', '--limit', 8)]);
+    cliJson('search', by, '--type', 'track', '--limit', 40), cliJson('search', by, '--type', 'album', '--limit', 50), cliJson('search', m.name, '--type', 'playlist', '--limit', 8)]);
   if (!still()) return;
   const mine = x => x.artists.some(a => a.toLowerCase() === m.name.toLowerCase());
   const tracks = songs.tracks.filter(mine), albs = albums.albums.filter(mine);
-  if (web) await enrich(tracks.map(t => t.uri));
   await details([...tracks.map(t => t.uri), ...albs.map(a => a.uri)]);
   if (!still()) return;
   tracks.sort((a, b) => (meta.get(b.uri)?.plays || 0) - (meta.get(a.uri)?.plays || 0));
   albs.sort((a, b) => (meta.get(b.uri)?.date || '').localeCompare(meta.get(a.uri)?.date || '', undefined, { numeric: true }));
   tint(el, m.image);
   list = { uri: r.uri, name: m.name, info: {}, all: tracks.slice(0, 10).map(t => ({ uri: t.uri, name: t.name, artist: t.artists.join(', '), album: '' })) };
-  list.rows = list.all; columnsFor(list.all);
+  list.rows = list.all;
   const has = inLibrary(r.uri);
   el.innerHTML = `<header class="head">${cover(m.image, 640, 'round huge')}<div><small>Artist</small><h1>${h(m.name)}</h1>
       <p class="facts">${[m.listeners && num(m.listeners) + ' monthly listeners', h(m.genres.split(/[,|]/).slice(0, 3).join(', '))].filter(Boolean).join(' · ')}</p>
       <p class="desc">${h(m.desc)}</p></div></header>
     <div class="tools"><button class="btn go" data-act="play">${icon('play')}Play</button><button class="btn" data-act="shuffle">${icon('shuffle')}Shuffle</button>
       <button class="btn" data-act="save" data-uri="${h(r.uri)}">${icon(has ? 'check' : 'plus')}${has ? 'Following' : 'Follow'}</button></div>
-    ${list.all.length ? `<h2 class="lone">${tracks.some(t => meta.get(t.uri)?.plays) ? 'Most played' : 'Popular'}</h2><div class="rows" id="rows"></div>` : ''}
+    ${list.all.length ? '<h2 class="lone">Most played</h2><div class="rows" id="rows"></div>' : ''}
     ${shelf('Albums and singles', albs)}${shelf('Playlists', about.playlists.filter(p => p.name))}`;
 }
 async function tint(el, src) {
@@ -195,7 +193,7 @@ async function listView(el, r, still) {
   const mine = list;
   let due = 0;
   const soon = () => { if (list === mine && !due) due = setTimeout(() => { due = 0; if (list === mine) { facts(); slice(true); } }, 120); };
-  details(info.tracks.map(t => t.uri), soon).then(() => enrich(info.tracks.map(t => t.uri))).then(() => { if (list === mine) { if (list.sort) arrange(); soon(); } });
+  details(info.tracks.map(t => t.uri), soon).then(() => { if (list === mine) { if (list.sort) arrange(); soon(); } });
   facts();
 }
 function facts() {
@@ -205,10 +203,7 @@ function facts() {
   el.textContent = [list.m?.date && kind(list.uri) === 'album' ? list.m.date.slice(0, 4) : '', `${list.all.length} ${kind(list.uri) === 'show' ? 'episodes' : 'songs'}`, full && len ? span(len) : '', full && b.length ? `around ${Math.round(b.reduce((s, m) => s + m.bpm, 0) / b.length)} BPM` : '']
     .filter(Boolean).join(' · ');
   if (el.previousElementSibling?.textContent) el.textContent = ' · ' + el.textContent;
-  columnsFor(list.all);
 }
-// playing by itself, Peegify often does not know tempo, key and plays; then their columns are left out
-const columnsFor = songs => view().classList.toggle('nodata', settings.engine === 'web' && !songs.some(t => { const m = meta.get(t.uri); return m?.bpm || m?.plays; }));
 const same = t => (t.name.replace(/\s*[-(（[].*$/, '') || t.name).toLowerCase().trim() + '|' + t.artist.split(',')[0].toLowerCase();
 export function arrange() {
   const q = list.find.trim().toLowerCase();
@@ -278,8 +273,7 @@ export function smooth(uris) {
 }
 export async function playSmooth(uris, ctx) {
   if (uris.some(u => !meta.has(u))) toast('Checking tempo and key…');
-  await details(uris); await enrich(uris);
-  if (settings.engine === 'web' && uris.filter(u => meta.get(u)?.bpm).length < uris.length / 2) toast('Tempo and key are not known for most of these. Peegify picks them up from the Spotify app whenever that is open.');
+  await details(uris);
   playList(smooth(uris), 0, { uri: ctx.uri, name: ctx.name + ', smooth', plain: ctx.name }, { shuffle: false });
 }
 export async function likedUris() { return (await tracksOf(likedUri())).tracks.map(t => t.uri); }
@@ -293,8 +287,8 @@ export async function removeRow(i) {
   const t = list.rows[i], l = list;
   // Spotify leaves out songs it no longer has and numbers the rest as if they were not there. Then a position can point at the wrong song.
   const real = await tracksOf(l.uri);
-  if (settings.engine !== 'web' && real.track_count !== real.tracks.length) throw new Error('This playlist has songs Spotify hides, so Peegify cannot safely tell which one to remove. Remove it in the Spotify window.');
-  if (real.tracks.find(x => x.pos === t.pos)?.uri !== t.uri) { render(); throw new Error('This playlist changed in the meantime. Try again.'); }
+  if (real.track_count !== real.tracks.length) throw new Error('This playlist has songs Spotify hides, so Peegify cannot safely tell which one to remove. Remove it in the Spotify window.');
+  if (real.tracks[t.pos]?.uri !== t.uri) { render(); throw new Error('This playlist changed in the meantime. Try again.'); }
   await cli('playlist', 'remove', l.uri, '--positions', t.pos);
   l.all = l.all.filter(x => x !== t); l.all.forEach(x => { if (x.pos > t.pos) x.pos--; });
   if (list === l) { arrange(); facts(); }

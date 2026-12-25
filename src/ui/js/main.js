@@ -4,20 +4,16 @@ import { detail, image, kind, library, loadLibrary, meta, openCache, tracksOf } 
 import { moving, wave, xmas, season } from './fx.js';
 import * as lyrics from './lyrics.js';
 import { drawDrawer, drawer, queueAct, repaint, stage, startPanels, startQueueDrag } from './panels.js';
-import { cycleRepeat, enqueue, loadDevices, moveTo, next, P, playList, playNext, playUri, position, previous, seek, setLiked, setShuffle, playSolo, setVolume, startPlayer, toggle } from './player.js';
+import { cycleRepeat, enqueue, loadDevices, moveTo, next, P, playList, playNext, playUri, position, previous, seek, setLiked, setShuffle, setVolume, startPlayer, toggle } from './player.js';
 import { layout, startResize } from './resize.js';
-import * as setup from './setup.js';
 import { addTo, drawItems, drawSide, folder, myPlaylists, owned, startDrops } from './side.js';
-import * as solo from './solo.js';
 import * as spot from './spotlight.js';
 import { save, settings } from './store.js';
 import { checkNow, startUpdates, updateClick, updates } from './updates.js';
 import { $, $$, closeMenu, h, icon, menu, toast } from './ui.js';
 import * as V from './views.js';
-import { useWeb } from './web.js';
 
 const bad = e => toast(e.message, 'bad');
-const web = () => settings.engine === 'web';
 const link = uri => { const [, t, id] = uri.split(':'); return `https://open.spotify.com/${t}/${id}`; };
 const copy = uri => navigator.clipboard.writeText(link(uri)).then(() => toast('Link copied'), bad);
 const everything = async uri => (await tracksOf(uri)).tracks.map(t => t.uri);
@@ -54,20 +50,17 @@ function settingsMenu(x, y) {
   const flip = (key, then) => () => { save({ [key]: !settings[key] }); then?.(); };
   menu(x, y, [
     { head: 'Look' },
-    { label: 'Starburst from the cover', on: settings.artColors, run: flip('artColors', repaint) },
+    { label: 'Colors from the cover', on: settings.artColors, run: flip('artColors', repaint) },
     { label: 'Moving background', on: settings.motion, run: flip('motion', look) },
     season() && { label: 'Christmas theme', on: settings.xmas, run: flip('xmas', xmas) },
     '-',
     { label: 'Lyrics from lrclib.net', on: settings.lyrics, run: flip('lyrics', lyrics.loadLyrics) },
     '-',
-    { head: 'Music comes from' },
-    { label: 'Peegify itself', on: web(), run: () => setup.change('web') },
-    { label: 'The Spotify app', on: !web(), run: () => setup.change('app') },
-    web() && { label: 'Sign out of Spotify', icon: 'x', run: () => call('account.forget').then(() => { save({ engine: '' }); location.reload(); }) },
+    { label: 'Keep Spotify off the taskbar', on: settings.tuck, run: flip('tuck', () => call('spotify.tuck', settings.tuck)) },
     '-',
     { label: 'New playlist', icon: 'plus', run: () => V.newPlaylist().catch(bad) },
     { label: 'Reload library', icon: 'repeat', run: () => refreshLibrary().then(() => toast('Library is up to date'), bad) },
-    !web() && { label: 'Open the Spotify window', icon: 'max', run: () => cli('open').catch(bad) },
+    { label: 'Show the Spotify window', icon: 'max', run: () => cli('open').catch(bad) },
     { label: 'Keyboard shortcuts', icon: 'more', sc: '?', run: help },
     '-',
     { label: updates.installed ? 'Check for updates' : 'Open the releases page', icon: 'next', sc: updates.version, run: checkNow },
@@ -117,7 +110,7 @@ const acts = {
   folder: el => folder(el.dataset.f), unqueue: el => queueAct(el, 'remove'),
   lyricson: () => { save({ lyrics: true }); lyrics.loadLyrics(); },
   update: updateClick,
-  min: () => call('win.min'), max: () => call('win.max'), close: () => { if (web()) solo.place(); call('win.close'); },
+  min: () => call('win.min'), max: () => call('win.max'), close: () => call('win.close'),
 };
 const clickRow = i => { const t = V.list.rows[i]; if (t.uri === P.uri && P.context?.uri === V.list.uri) toggle(); else V.playShown(i); };
 function renameHere() {
@@ -195,22 +188,14 @@ function windowState(s) {
   requestAnimationFrame(() => { layout(); V.slice(true); });
 }
 const splash = html => { const s = $('#splash'); s.onclick = null; s.className = ''; s.innerHTML = '<img src="img/peeg-logo.png" alt="">' + html; };
-async function connect() {
-  if (!settings.engine) { await setup.choose(); splash('<p>Starting Peegify</p>'); }
-  if (!web()) return waitForSpotify();
-  useWeb(); playSolo(solo);
-  while (true) {
-    if (!(await call('account.state')).connected) { await setup.reconnect(); if (!web()) { location.reload(); await new Promise(() => {}); } splash('<p>Starting Peegify</p>'); }
-    try { settings.user = await cliJson('me'); return; } catch (e) { if ((await call('account.state')).connected) throw e; }
-  }
-}
 async function waitForSpotify() {
   if (!(await call('spotify.installed'))) throw new Error('nospotify');
   for (let i = 0; i < 90; i++) {
     const s = await cliJson('status').catch(() => ({}));
-    if (s.logged_in) return;
-    if (!i) await call('spotify.start');
-    $('#splash p').textContent = s.running ? (i > 12 ? 'Waiting for you to sign in to Spotify' : 'Spotify is waking up') : 'Starting Spotify';
+    if (s.logged_in) { call('spotify.tuck', settings.tuck); return; }
+    if (i === 2) await call('spotify.start');
+    if (i === 20 && s.running) { await call('spotify.tuck', false); cli('open').catch(() => {}); }      // you can only sign in where you can see it
+    $('#splash p').textContent = s.running ? (i > 20 ? 'Waiting for you to sign in to Spotify' : 'Spotify is waking up') : 'Starting Spotify';
     await new Promise(r => setTimeout(r, 1000));
   }
   throw new Error('Spotify did not sign in');
@@ -228,16 +213,15 @@ async function start() {
   on('window', windowState); windowState(await call('win.state'));
   document.addEventListener('route', drawItems);
   document.addEventListener('library', drawItems);
-  call('keys', false); call('upcoming');                        // left over from before the page was loaded again
+  call('spotify.tuck', settings.tuck);
   await startUpdates();
   await openCache();
-  document.addEventListener('signedout', () => { if (!$('#splash')) toast('Spotify signed Peegify out', 'bad', { label: 'Sign in', run: () => location.reload() }); });
-  try { await connect(); } catch (e) {
-    splash('<p></p><div class="end"><button class="btn go">Try again</button><button class="btn">Choose where music comes from</button></div>'); $('#splash').className = 'stuck';
-    const [again, other] = $$('#splash button'); again.onclick = () => location.reload(); other.onclick = () => { save({ engine: '' }); location.reload(); };
+  try { await waitForSpotify(); } catch (e) {
+    splash('<p></p><button class="btn go">Try again</button>'); $('#splash').className = 'stuck';
+    $('#splash button').onclick = () => location.reload();
     $('#splash p').innerHTML = e.message === 'nospotify'
       ? 'Peegify needs the Spotify desktop app from spotify.com, version 1.3 or newer. The Microsoft Store version does not have the part Peegify talks to.'
-      : h(e.message) + (web() ? '' : '. Sign in to the Spotify app, then try again.');
+      : h(e.message) + '. Sign in to the Spotify app, then try again.';
     return;
   }
   settings.user = await cliJson('me').then(u => ({ username: u.username, display_name: u.display_name || u.username })).catch(() => settings.user);
@@ -247,6 +231,6 @@ async function start() {
   await startPlayer();
   detail(V.liked().uri).then(drawItems);
   loadLibrary().then(() => { drawItems(); if ($('#view').classList.contains('v-home')) { V.keepScroll(); V.render(); } }).catch(bad);
-  setInterval(() => { if (!document.hidden) { loadLibrary().then(drawItems).catch(() => {}); xmas(); } }, (web() ? 45 : 10) * 60000);
+  setInterval(() => { if (!document.hidden) { loadLibrary().then(drawItems).catch(() => {}); xmas(); } }, 10 * 60000);
 }
 start().catch(e => { $('#splash').classList.add('stuck'); $('#splash p').textContent = e.message; });

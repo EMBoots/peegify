@@ -1,17 +1,15 @@
 // What Peegify knows about songs, albums, artists and playlists. Details are looked up 100 at a time and kept for a month.
-import { call, cliJson } from './bridge.js';
-import { settings } from './store.js';
+import { cliJson } from './bridge.js';
 
 export const meta = new Map();
 const KEEP = 30 * 864e5;
-const KNOWS = ['bpm', 'key', 'camelot', 'plays', 'genres', 'listeners'];      // only the Spotify app tells these
 const FIELDS = 'duration,content_ratings,genres,total_plays,release_date,bpm,key,mode,camelot_key,monthly_listeners';
 let db = null;
 
 export function openCache() {
   return new Promise(done => {
-    const r = indexedDB.open('peegify', 2);
-    r.onupgradeneeded = () => { for (const n of ['meta', 'lists']) if (!r.result.objectStoreNames.contains(n)) r.result.createObjectStore(n, { keyPath: 'uri' }); };
+    const r = indexedDB.open('peegify', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('meta', { keyPath: 'uri' });
     r.onerror = () => done();                         // no cache, only slower
     r.onsuccess = () => {
       db = r.result;
@@ -19,7 +17,7 @@ export function openCache() {
       all.onerror = () => done();
       all.onsuccess = () => {
         const old = [];
-        for (const e of all.result) if (Date.now() - e.at < KEEP || (settings.engine === 'web' && e.bpm)) meta.set(e.uri, e); else old.push(e.uri);
+        for (const e of all.result) if (Date.now() - e.at < KEEP) meta.set(e.uri, e); else old.push(e.uri);
         if (old.length) { const s = db.transaction('meta', 'readwrite').objectStore('meta'); old.forEach(u => s.delete(u)); }
         done();
       };
@@ -50,52 +48,25 @@ function tidy(e) {
   };
 }
 
-// remember what an answer said about songs, albums and so on, without losing what only the Spotify app knows
-export function learn(list) {
-  const fresh = list.filter(e => e?.uri && e.name);
-  for (const e of fresh) { const old = meta.get(e.uri); if (old) for (const k of KNOWS) e[k] ||= old[k]; meta.set(e.uri, e); }
-  if (db && fresh.length) { const s = db.transaction('meta', 'readwrite').objectStore('meta'); fresh.forEach(e => s.put(e)); }
-}
-export const savedList = uri => new Promise(done => { if (!db) { done(null); return; } const r = db.transaction('lists').objectStore('lists').get(uri); r.onsuccess = () => done(r.result || null); r.onerror = () => done(null); });
-export const saveList = l => { if (db) db.transaction('lists', 'readwrite').objectStore('lists').put(l); };
-
 const asked = new Map();
 const unknown = new Set();                            // Spotify answered, but does not know these: no use asking again
-let look = null;                                      // web.js puts its own way of looking things up here
-export const lookWith = fn => { look = fn; };
 export async function details(uris, onBatch) {
   const want = [...new Set(uris)].filter(u => u && !meta.has(u) && !unknown.has(u));
   const news = want.filter(u => !asked.has(u));
   const jobs = new Set(want.map(u => asked.get(u)).filter(Boolean));
   for (let i = 0; i < news.length; i += 100) {
     const part = news.slice(i, i + 100);
-    const job = (look ? look(part) : cliJson('lookup', ...part, '--fields', FIELDS).then(r => (r.entities || []).map(tidy))).then(found => {
-      learn(found);
-      part.forEach(u => { if (!meta.has(u) && !found.partial) unknown.add(u); });
+    const job = cliJson('lookup', ...part, '--fields', FIELDS).then(r => {
+      const found = (r.entities || []).filter(e => e.name).map(tidy);
+      found.forEach(e => meta.set(e.uri, e));
+      part.forEach(u => { if (!meta.has(u)) unknown.add(u); });
+      if (db && found.length) { const s = db.transaction('meta', 'readwrite').objectStore('meta'); found.forEach(e => s.put(e)); }
       onBatch?.();
     }).catch(() => { /* rows keep the basics they came with */ }).finally(() => part.forEach(u => asked.delete(u)));
     part.forEach(u => asked.set(u, job));
     jobs.add(job);
   }
   await Promise.all(jobs);
-}
-// Tempo, key and plays only come from the Spotify app. While Peegify plays by itself, it asks the app for them if that happens to be open.
-let appOpen = { at: 0, is: false };
-const tried = new Set();
-export async function enrich(uris) {
-  if (!look) return;
-  const want = [...new Set(uris)].filter(u => kind(u) === 'track' && !meta.get(u)?.bpm && !tried.has(u));
-  if (!want.length) return;
-  if (Date.now() - appOpen.at > 20000) appOpen = { at: Date.now(), is: await call('spotify.running').catch(() => false) };
-  if (!appOpen.is) return;
-  for (let i = 0; i < want.length; i += 100) {
-    const part = want.slice(i, i + 100);
-    try {
-      const r = await call('cli', 'lookup', ...part, '--fields', FIELDS, '--format', 'json');
-      if (r.code) return;
-      learn((JSON.parse(r.out).entities || []).map(tidy)); part.forEach(u => tried.add(u));
-    } catch { return; }                               // the app is starting or closing; asked again next time
-  }
 }
 export const detail = async uri => { await details([uri]); return meta.get(uri) || null; };
 export const forget = uri => { meta.delete(uri); unknown.delete(uri); if (db) db.transaction('meta', 'readwrite').objectStore('meta').delete(uri); };
@@ -117,7 +88,6 @@ export async function loadLibrary() {
   // playlists their owner deleted stay in the library without a name; there is nothing left to show
   library.items = (list.items || []).filter(i => i.type !== 'folder' && i.name);
   library.tree = (tree.items || []).filter(i => i.name);
-  if (!look) localStorage.setItem('peegify.tree', JSON.stringify(library.tree));   // the Web API does not know playlist folders
   library.ready = true;
   await details(library.items.map(i => i.uri));
 }

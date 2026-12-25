@@ -49,15 +49,6 @@ namespace Peegify
             Is("backslash at the end", Cli.Quote("a b\\"), "\"a b\\\\\"");
             Is("empty", Cli.Quote(""), "\"\"");
 
-            // the example from RFC 7636, appendix B
-            Is("PKCE challenge", Account.Challenge("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"), "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM");
-            Is("client id", Account.GoodClient("0123456789abcdef0123456789abcdef"), true);
-            Is("not a client id", Account.GoodClient("0123456789abcdef0123456789abcde&"), false);
-            Is("sign-in answer", Account.Query("GET /callback?code=a%2Fb&state=x HTTP/1.1")["code"], "a/b");
-            Is("no answer", Account.Query("GET /favicon.ico HTTP/1.1").Count, 0);
-            Is("api path", Account.GoodPath("/me/library?uris=spotify%3Atrack%3A1"), true);
-            Is("api path to elsewhere", Account.GoodPath("//example.com/x") || Account.GoodPath("/../x") || Account.GoodPath("@example.com/") || Account.GoodPath("/me x"), false);
-
             Console.WriteLine(failed == 0 ? "All tests passed" : failed + " failed");
             return failed;
         }

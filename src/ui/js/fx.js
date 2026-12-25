@@ -48,38 +48,18 @@ export function colorsOf(url) {
     img.src = url;
   });
 }
-// The background: Peeg's plain grey, or rays in the colors of the cover, bursting from behind the middle of the window.
-// Drawn once per song into a small picture; turning and fading it then costs next to nothing.
-const SIZE = 1100, RAYS = 26;
+// The background: Peeg's plain grey, or a glow in the colors of the cover, from the middle of the window out into that grey.
 let front = 0;
-function burst(colors, seed) {
-  const all = $('#bg').children, c = all[front = 1 - front], g = c.getContext('2d'), mid = SIZE / 2;
-  c.width = c.height = SIZE;
-  let n = 7; for (const ch of seed) n = Math.imul(n, 31) + ch.charCodeAt(0) >>> 0;
-  const rnd = () => (n = Math.imul(n ^ n >>> 15, 2246822519) + 1 >>> 0) / 4294967296;
-  const shade = ([a, b, l], light) => `hsl(${a.toFixed(0)} ${Math.min(86, b).toFixed(0)}% ${(light ? Math.max(38, Math.min(62, l * .7 + 24)) : Math.max(13, Math.min(27, l * .45))).toFixed(0)}%)`;
-  const wide = Array.from({ length: RAYS }, () => .65 + rnd() * .7), sum = wide.reduce((a, b) => a + b);
-  const cone = g.createConicGradient(rnd() * 6, mid, mid);
-  let at = -wide[0] / sum / 2;      // the first ray lies across the seam, half at each end
-  const first = shade(colors[0], true), stop = (x, col) => cone.addColorStop(Math.max(0, Math.min(1, x)), col);
-  wide.forEach((w, i) => {          // bright rays in turn from the three colors, a dark one between each
-    const to = at + w / sum, col = shade(colors[(i >> 1) % 3], i % 2 === 0), soft = (to - at) * .16;
-    stop(at + soft, col); stop(to - soft, col);
-    at = to;
-  });
-  stop(at + wide[0] / sum * .16, first); stop(1, first);
-  g.fillStyle = cone; g.fillRect(0, 0, SIZE, SIZE);
-  const fall = g.createRadialGradient(mid, mid, 0, mid, mid, mid);
-  const [a, b] = colors[0];
-  fall.addColorStop(0, `hsl(${a.toFixed(0)} ${Math.min(90, b).toFixed(0)}% 72% / .75)`); fall.addColorStop(.16, `hsl(${a.toFixed(0)} ${Math.min(90, b).toFixed(0)}% 50% / .12)`);
-  fall.addColorStop(.45, 'rgba(22, 22, 22, .05)'); fall.addColorStop(1, 'rgba(22, 22, 22, .72)');
-  g.fillStyle = fall; g.fillRect(0, 0, SIZE, SIZE);
-  c.classList.add('on'); all[1 - front].classList.remove('on');
+function glow(colors) {
+  const all = $('#bg').children, el = all[front = 1 - front];
+  const at = ([a, b, l], low, high) => `hsl(${a.toFixed(0)} ${Math.min(86, b).toFixed(0)}% ${Math.max(low, Math.min(high, l)).toFixed(0)}%)`;
+  el.style.background = `radial-gradient(circle farthest-side in oklab, ${at(colors[0], 40, 58)}, ${at(colors[1], 28, 44)} 36%, ${at(colors[2], 18, 30)} 66%, #161616)`;
+  el.classList.add('on'); all[1 - front].classList.remove('on');
 }
-export function paint(colors, seed = '') {
+export function paint(colors) {
   const s = document.documentElement.style;
-  document.body.classList.toggle('burst', !!colors);
-  if (colors) burst(colors, seed); else for (const c of $('#bg').children) c.classList.remove('on');
+  document.body.classList.toggle('glow', !!colors);
+  if (colors) glow(colors); else for (const c of $('#bg').children) c.classList.remove('on');
   const [a, b] = colors?.[0] || [277, 84];                        // Peeg purple
   s.setProperty('--lit', `hsl(${a.toFixed(0)} ${Math.min(90, Math.max(b, 12)).toFixed(0)}% 74%)`);
 }

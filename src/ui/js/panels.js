@@ -22,7 +22,7 @@ function track() {
   $('#chips').innerHTML = [m?.bpm && `${m.bpm} BPM`, m?.key && `Key of ${m.key.replace('m', ' minor')}`, m?.date && m.date.slice(0, 4), m?.plays && `${Number(m.plays).toLocaleString()} plays`].filter(Boolean).map(x => `<span>${h(x)}</span>`).join('');
   $('#stagealbum').innerHTML = m?.album ? `<a data-act="open" data-uri="${h(m.album.uri)}">${h(m.album.name)}</a>` : '';
   const src = settings.artColors ? m?.image || '' : '';
-  if (src !== painted || !src) { painted = src; if (src) colorsOf(image(src, 64)).then(c => { if (painted === src) paint(c, src); }); else paint(null); }
+  if (src !== painted || !src) { painted = src; if (src) colorsOf(image(src, 64)).then(c => { if (painted === src) paint(c); }); else paint(null); }
   if ((settings.drawer === 'lyrics' || document.body.classList.contains('stage')) && (m || !P.uri)) loadLyrics();
   slice(true); drawItems(); clock();
 }
@@ -46,7 +46,7 @@ export function queue() {
   if (settings.drawer !== 'queue' || document.body.classList.contains('dragging')) return;
   const box = $('#drawerbody'), row = (t, what, i) => {
     const m = meta.get(t.uri);
-    return `<div class="q" data-uri="${h(t.uri)}" data-name="${h(m?.name || t.name)}" data-q="${what}" data-i="${i}" draggable="true">${cover(m?.image, 64)}<span><b>${h(m?.name || t.name)}</b><small>${h(m ? m.artists.map(a => a.name).join(', ') : t.artist)}</small></span><button data-act="unqueue" aria-label="Remove">${icon('x')}</button></div>`;
+    return `<div class="q" data-uri="${h(t.uri)}" data-name="${h(m?.name || t.name)}" data-q="${what}" data-i="${i}" draggable="true">${cover(m?.image, 64)}<span><b>${h(m?.name || t.name)}</b><small>${h(m ? m.artists.map(a => a.name).join(', ') : t.artist)}</small></span>${what === 'ctx' ? '' : `<button data-act="unqueue" aria-label="Remove">${icon('x')}</button>`}</div>`;       // Spotify does not let anyone change its own list
   };
   const first = P.next.map((t, i) => [t, i]).filter(([t]) => t.provider === 'queue');
   const later = flow.on ? flow.list.slice(flow.fed, flow.fed + 60).map((uri, i) => [{ uri, name: '…', artist: '' }, flow.fed + i]) : P.next.map((t, i) => [t, i]).filter(([t]) => t.provider !== 'queue');
@@ -64,7 +64,7 @@ export function queueAct(el, what) {
 }
 export function startQueueDrag() {
   let from = null; const box = $('#drawerbody'), clear = () => $$('.q.drop', box).forEach(x => x.classList.remove('drop', 'under'));
-  box.addEventListener('dragstart', e => { from = e.target.closest('.q[data-q]'); });
+  box.addEventListener('dragstart', e => { from = e.target.closest('.q[data-q]:not([data-q=ctx])'); });
   box.addEventListener('dragend', () => { from = null; clear(); });
   box.addEventListener('dragover', e => { const t = e.target.closest('.q[data-q]'); clear(); if (from && t && t !== from && t.dataset.q === from.dataset.q) { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; const r = t.getBoundingClientRect(); t.classList.add('drop'); t.classList.toggle('under', e.clientY > r.top + r.height / 2); } });
   box.addEventListener('drop', e => {
