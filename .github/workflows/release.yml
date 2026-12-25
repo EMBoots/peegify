@@ -1,0 +1,89 @@
+# Builds Peegify on every push, and publishes a GitHub release when a version tag is pushed.
+#
+# To release: bump `Version` in src/host/Program.cs, commit, then
+#   git tag v0.2.0 && git push origin v0.2.0
+# Installed copies of Peegify see the new release within 6 hours and show the Update button.
+
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Version
+        id: ver
+        shell: pwsh
+        run: |
+          $v = (Select-String -Path src\host\Program.cs -Pattern 'const string Version = "(\d+\.\d+\.\d+)"').Matches[0].Groups[1].Value
+          if ($env:GITHUB_REF -like 'refs/tags/v*' -and $env:GITHUB_REF_NAME -ne "v$v") {
+            throw "Tag $env:GITHUB_REF_NAME doesn't match version $v in src/host/Program.cs"
+          }
+          "version=$v" >> $env:GITHUB_OUTPUT
+
+      - name: Test
+        shell: pwsh
+        run: .\test.ps1
+
+      - name: Build
+        shell: pwsh
+        run: .\build.ps1
+
+      - name: Installer
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress }
+          & $iscc /Qp "/DAppVersion=${{ steps.ver.outputs.version }}" installer\peegify.iss
+          if ($LASTEXITCODE) { throw "Inno Setup failed" }
+
+      # install, install again over the top like an update does, then uninstall
+      - name: Try the installer
+        shell: pwsh
+        run: |
+          $setup = (Get-ChildItem installer\Output\*-setup.exe).FullName
+          $app = "$env:LOCALAPPDATA\Programs\Peegify"
+          foreach ($i in 1, 2) {
+            $p = Start-Process $setup '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /CURRENTUSER' -Wait -PassThru
+            if ($p.ExitCode) { throw "Setup ended with $($p.ExitCode)" }
+          }
+          $got = (Get-Item "$app\Peegify.exe").VersionInfo.FileVersion
+          if ($got -ne "${{ steps.ver.outputs.version }}.0") { throw "Installed version is $got" }
+          foreach ($f in 'ui\index.html', 'ui\js\main.js', 'WebView2Loader.dll', 'unins000.exe') { if (-not (Test-Path "$app\$f")) { throw "$f is missing" } }
+          if (-not (Test-Path "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Peegify.lnk")) { throw 'No Start menu shortcut' }
+          Start-Process "$app\unins000.exe" '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait
+          for ($i = 0; $i -lt 40 -and (Test-Path "$app\Peegify.exe"); $i++) { Start-Sleep -Milliseconds 250 }
+          if (Test-Path "$app\Peegify.exe") { throw 'Uninstall left Peegify.exe behind' }
+
+      - name: Checksums
+        shell: pwsh
+        run: |
+          Set-Location installer\Output
+          Get-ChildItem *.exe | ForEach-Object { "{0}  {1}" -f (Get-FileHash $_ -Algorithm SHA256).Hash.ToLower(), $_.Name } |
+            Set-Content -Encoding ascii SHA256SUMS.txt
+          Get-Content SHA256SUMS.txt
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Peegify-${{ steps.ver.outputs.version }}
+          path: installer/Output/*
+
+      - name: Publish release
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create $env:GITHUB_REF_NAME (Get-ChildItem installer\Output\*).FullName `
+            --title "Peegify ${{ steps.ver.outputs.version }}" --generate-notes

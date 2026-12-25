@@ -1,0 +1,125 @@
+// Talks to spotify_cli.exe, the control tool Spotify ships next to its own app.
+// Nothing here touches Spotify's files, which is why Spotify updates have nothing of ours to break.
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace Peegify
+{
+    internal sealed class CliResult
+    {
+        public int Code;
+        public string Out;
+        public string Err;
+    }
+
+    internal static class Cli
+    {
+        // the page can only run these; anything else is refused
+        private static readonly HashSet<string> Allowed = new HashSet<string> {
+            "play", "pause", "resume", "next", "previous", "seek", "shuffle", "repeat", "volume", "now-playing",
+            "devices", "queue", "search", "lookup", "library", "playlist", "folder", "me", "status", "version", "open"
+        };
+        // measured on CLI 1.3.14: with 5 at once, about one playlist read in six never returns; with 3, none
+        private static readonly SemaphoreSlim Slots = new SemaphoreSlim(3);
+        private const int TimeoutMs = 25000, ReadTimeoutMs = 9000;
+
+        public static string Folder
+        {
+            get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Spotify"); }
+        }
+        public static string CliPath { get { return Path.Combine(Folder, "spotify_cli.exe"); } }
+        public static string AppPath { get { return Path.Combine(Folder, "Spotify.exe"); } }
+
+        public static bool SpotifyRunning()
+        {
+            Process[] all = Process.GetProcessesByName("Spotify");
+            foreach (Process p in all) p.Dispose();
+            return all.Length > 0;
+        }
+
+        public static void StartSpotify()
+        {
+            if (SpotifyRunning() || !File.Exists(AppPath)) return;
+            ProcessStartInfo info = new ProcessStartInfo(AppPath, "--minimized");
+            info.UseShellExecute = false;
+            info.WorkingDirectory = Folder;
+            using (Process.Start(info)) { }
+        }
+
+        public static async Task<CliResult> Run(IList<string> args)
+        {
+            if (args.Count == 0 || !Allowed.Contains(args[0])) throw new InvalidOperationException("Command not allowed");
+            if (!File.Exists(CliPath)) throw new FileNotFoundException("spotify_cli.exe was not found. Update the Spotify desktop app.");
+            await Slots.WaitAsync().ConfigureAwait(false);
+            try
+            {
+                // asking again is only safe for commands that change nothing
+                if (IsRead(args))
+                {
+                    try { return await Task.Run(() => RunNow(args, ReadTimeoutMs)).ConfigureAwait(false); }
+                    catch (TimeoutException) { }
+                }
+                return await Task.Run(() => RunNow(args, TimeoutMs)).ConfigureAwait(false);
+            }
+            finally { Slots.Release(); }
+        }
+
+        private static bool IsRead(IList<string> args)
+        {
+            string sub = args.Count > 1 ? args[1] : "";
+            switch (args[0])
+            {
+                case "search": case "lookup": case "now-playing": case "me": case "status": case "version": return true;
+                case "devices": case "queue": case "folder": return sub == "list";
+                case "library": return sub == "list" || sub == "contains";
+                case "playlist": return sub == "get";
+            }
+            return false;
+        }
+
+        private static CliResult RunNow(IList<string> args, int timeout)
+        {
+            StringBuilder line = new StringBuilder();
+            foreach (string a in args) { if (line.Length > 0) line.Append(' '); line.Append(Quote(a)); }
+            ProcessStartInfo info = new ProcessStartInfo(CliPath, line.ToString());
+            info.UseShellExecute = false;
+            info.CreateNoWindow = true;
+            info.RedirectStandardOutput = true;
+            info.RedirectStandardError = true;
+            info.StandardOutputEncoding = Encoding.UTF8;
+            info.StandardErrorEncoding = Encoding.UTF8;
+            using (Process p = Process.Start(info))
+            {
+                Task<string> o = p.StandardOutput.ReadToEndAsync();
+                Task<string> e = p.StandardError.ReadToEndAsync();
+                if (!p.WaitForExit(timeout))
+                {
+                    try { p.Kill(); } catch (InvalidOperationException) { }
+                    throw new TimeoutException("Spotify took too long to answer");
+                }
+                return new CliResult { Code = p.ExitCode, Out = o.Result, Err = e.Result.Trim() };
+            }
+        }
+
+        // the quoting rules of CommandLineToArgvW: backslashes only matter in front of a quote
+        internal static string Quote(string arg)
+        {
+            if (arg.Length > 0 && arg.IndexOfAny(new[] { ' ', '\t', '\n', '\v', '"' }) < 0) return arg;
+            StringBuilder s = new StringBuilder("\"");
+            int slashes = 0;
+            foreach (char c in arg)
+            {
+                if (c == '\\') { slashes++; continue; }
+                if (c == '"') s.Append('\\', slashes * 2 + 1); else s.Append('\\', slashes);
+                slashes = 0;
+                s.Append(c);
+            }
+            return s.Append('\\', slashes * 2).Append('"').ToString();
+        }
+    }
+}
