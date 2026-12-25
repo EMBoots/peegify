@@ -26,7 +26,7 @@ namespace Peegify
         };
         // measured on CLI 1.3.14: with 5 at once, about one playlist read in six never returns; with 3, none
         private static readonly SemaphoreSlim Slots = new SemaphoreSlim(3);
-        private const int TimeoutMs = 25000, ReadTimeoutMs = 9000;
+        private const int TimeoutMs = 25000, ReadTimeoutMs = 9000, ShortTimeoutMs = 2500;
 
         public static string Folder
         {
@@ -89,12 +89,22 @@ namespace Peegify
                 // asking again is only safe for commands that change nothing
                 if (IsRead(args))
                 {
-                    try { return await Task.Run(() => RunNow(args, ReadTimeoutMs)).ConfigureAwait(false); }
-                    catch (TimeoutException) { }
+                    // a read that hangs never recovers, and a short list normally takes 0.3 seconds
+                    foreach (int wait in IsShort(args) ? new[] { ShortTimeoutMs, ShortTimeoutMs } : new[] { ReadTimeoutMs })
+                    {
+                        try { return await Task.Run(() => RunNow(args, wait)).ConfigureAwait(false); }
+                        catch (TimeoutException) { }
+                    }
                 }
                 return await Task.Run(() => RunNow(args, TimeoutMs)).ConfigureAwait(false);
             }
             finally { Slots.Release(); }
+        }
+
+        internal static bool IsShort(IList<string> args)
+        {
+            int at = args.IndexOf("--limit"), n;
+            return args[0] == "playlist" && at > 0 && at + 1 < args.Count && int.TryParse(args[at + 1], out n) && n <= 100;
         }
 
         private static bool IsRead(IList<string> args)

@@ -1,10 +1,11 @@
 // The middle of the window: tabs, home, lists, artists.
 import { cli, cliJson } from './bridge.js';
 import { detail, details, forget, image, inLibrary, kind, library, loadLibrary, meta, tracksOf } from './data.js';
+import { discover } from './discover.js';
 import { colorsOf } from './fx.js';
 import { fit, home } from './home.js';
 import { P, playList, playTrack } from './player.js';
-import { settings } from './store.js';
+import { liked, settings } from './store.js';
 import { $, h, icon, num, span, time, toast } from './ui.js';
 
 const ROW = 54;
@@ -19,7 +20,7 @@ export const artistLinks = (m, fallback = '') => m?.artists?.length
 
 // ------------------------------------------------------------ tabs
 export function open(uri, newTab) {
-  const r = uri === 'home' ? { v: 'home' } : uri.startsWith('library:') ? { v: 'library', kind: uri.slice(8) } : { v: kind(uri) === 'artist' ? 'artist' : 'list', uri };
+  const r = ['home', 'discover'].includes(uri) ? { v: uri } : uri.startsWith('library:') ? { v: 'library', kind: uri.slice(8) } : { v: kind(uri) === 'artist' ? 'artist' : 'list', uri };
   if (['track', 'episode'].includes(kind(uri))) { playTrack(uri); return; }
   keepScroll();
   if (newTab) { tabs.splice(active + 1, 0, { hist: [r], at: 0 }); if (newTab === 'front') active++; else { drawTabs(); return; } }
@@ -31,7 +32,7 @@ export function open(uri, newTab) {
   render();
 }
 export const keepScroll = () => { route().top = view().scrollTop; };
-export function go(d) { const t = tabs[active]; if (!t.hist[t.at + d]) return; keepScroll(); t.at += d; render(); }
+export function go(d) { const t = tabs[active]; if (!t.hist[t.at + d]) return false; keepScroll(); t.at += d; render(); return true; }
 export function pickTab(i) { if (i === active || !tabs[i]) return; keepScroll(); active = i; render(); }
 export function closeTab(i = active) {
   if (tabs.length === 1) { open('home'); return; }
@@ -50,12 +51,12 @@ export const newTab = () => open('home', 'front');
 export const nextTab = d => pickTab((active + d + tabs.length) % tabs.length);
 
 const LIB = { playlist: 'Playlists', album: 'Albums', artist: 'Artists', show: 'Podcasts' };
-const titleOf = r => r.v === 'home' ? 'Home' : r.v === 'library' ? LIB[r.kind] : r.name || meta.get(r.uri)?.name || library.items.find(i => i.uri === r.uri)?.name || (kind(r.uri) === 'liked' ? 'Liked Songs' : '…');
+const titleOf = r => r.v === 'home' ? 'Home' : r.v === 'discover' ? 'New to you' : r.v === 'library' ? LIB[r.kind] : r.name || meta.get(r.uri)?.name || library.items.find(i => i.uri === r.uri)?.name || (kind(r.uri) === 'liked' ? 'Liked Songs' : '…');
 export function drawTabs() {
   if ($('#tabs').classList.contains('moving')) return;          // you are holding one
   $('#tabs').innerHTML = tabs.map((t, i) => {
     const r = route(t), m = meta.get(r.uri);
-    const pic = r.v === 'home' ? icon('home') : r.v === 'library' ? icon('disc') : cover(m?.image, 64, kind(r.uri) === 'artist' ? 'round' : '');
+    const pic = r.v === 'home' ? icon('home') : r.v === 'discover' ? icon('compass') : r.v === 'library' ? icon('disc') : cover(m?.image, 64, kind(r.uri) === 'artist' ? 'round' : '');
     return `<div class="tab ${i === active ? 'on' : ''}" data-act="tab" data-i="${i}" role="tab" aria-selected="${i === active}" title="${h(titleOf(r))}">${pic}<span>${h(titleOf(r))}</span><button data-act="closetab" data-i="${i}" aria-label="Close tab">${icon('x')}</button></div>`;
   }).join('') + `<button class="ib" data-act="newtab" title="New tab (Ctrl+T)" aria-label="New tab">${icon('plus')}</button>`;
   const t = tabs[active];
@@ -72,6 +73,7 @@ export async function render() {
   document.dispatchEvent(new Event('route'));
   try {
     if (r.v === 'home') home(el);
+    else if (r.v === 'discover') discover(el);
     else if (r.v === 'library') grid(el, r.kind);
     else if (r.v === 'artist') await artist(el, r, () => mine === shown);
     else await listView(el, r, () => mine === shown);
@@ -94,8 +96,7 @@ export function card(i) {
 const shelf = (title, items, more = '') => items.length ? `<section class="shelf"><h2>${h(title)}${more}</h2><div class="cards ${title === 'Albums and singles' ? '' : 'one'}">${items.map(card).join('')}</div></section>` : '';
 
 // ------------------------------------------------------------ home
-const likedUri = () => settings.user ? `spotify:user:${settings.user.username}:collection` : '';
-export const liked = () => ({ uri: likedUri(), name: 'Liked Songs' });
+export { liked };
 function grid(el, k) {
   const items = library.items.filter(i => i.type === k);
   el.innerHTML = `<section class="shelf"><h1>${LIB[k]} <small>${items.length}</small></h1><div class="cards">${items.map(card).join('')}</div></section>`;
@@ -267,8 +268,8 @@ export async function toggleSaved(uri) {
   toast(has ? 'Removed from your library' : 'Added to your library');
   keepScroll(); render();
 }
-export async function newPlaylist(uris = []) {
-  const name = 'New playlist ' + new Date().toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+export async function newPlaylist(uris = [], name = '') {
+  name ||= 'New playlist ' + new Date().toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
   const r = await cliJson('playlist', 'create', name);
   const uri = r.uri || r.playlist_uri || JSON.stringify(r).match(/spotify:playlist:\w+/)?.[0];
   if (uri && uris.length) await cli('playlist', 'add', uri, ...uris);

@@ -81,8 +81,8 @@ export const forget = uri => { meta.delete(uri); unknown.delete(uri); if (db) db
 
 // ------------------------------------------------------------ lists and library
 export const kind = uri => /:collection$/.test(uri) ? 'liked' : (uri || '').split(':')[1] || '';
-export async function tracksOf(uri) {
-  const r = await cliJson('playlist', 'get', uri, '--limit', 10000);
+export async function tracksOf(uri, limit = 10000) {
+  const r = await cliJson('playlist', 'get', uri, '--limit', limit);
   r.tracks = (r.tracks || []).map((t, i) => ({
     uri: t.uri, name: t.name, artists: t.artists || [], artist: (t.artists || []).join(', ') || t.show_name || '', album: t.album || t.show_name || '', pos: t.position ?? i, desc: t.description || '',
   }));

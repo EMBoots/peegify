@@ -47,6 +47,9 @@ namespace Peegify
             Is("quality, older settings", Cli.QualityIn("audio.play_bitrate_enumeration=3\n"), 3);
             Is("quality never changed", Cli.QualityIn("audio.sync_bitrate_enumeration=5\n"), 0);
             Is("quality unknown", Cli.QualityIn(""), -1);
+            Is("short list", Cli.IsShort(new[] { "playlist", "get", "x", "--limit", "100", "--format", "json" }), true);
+            Is("long list", Cli.IsShort(new[] { "playlist", "get", "x", "--limit", "10000" }), false);
+            Is("no limit", Cli.IsShort(new[] { "playlist", "add", "x", "y" }), false);
             Is("plain argument", Cli.Quote("abc"), "abc");
             Is("spaces", Cli.Quote("a b"), "\"a b\"");
             Is("quotes", Cli.Quote("say \"hi\""), "\"say \\\"hi\\\"\"");

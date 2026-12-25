@@ -2,6 +2,7 @@
 import { call, cli, cliJson, on } from './bridge.js';
 import { detail, image, kind, library, loadLibrary, meta, openCache, tracksOf } from './data.js';
 import { moving, wave, xmas, season } from './fx.js';
+import * as disco from './discover.js';
 import * as home from './home.js';
 import * as lyrics from './lyrics.js';
 import { drawDrawer, drawer, queueAct, repaint, stage, startPanels, startQueueDrag } from './panels.js';
@@ -42,6 +43,7 @@ function thingMenu(x, y, uri, name) {
     k !== 'artist' && { label: 'Play', icon: 'play', run: () => playUri(uri, name, false).catch(bad) },
     k !== 'artist' && { label: 'Shuffle', icon: 'shuffle', run: () => playUri(uri, name, true).catch(bad) },
     ['playlist', 'album', 'liked'].includes(k) && { label: 'Smooth mix', icon: 'mix', run: () => everything(uri).then(u => V.playSmooth(u, { uri, name })).catch(bad) },
+    ['artist', 'playlist', 'liked'].includes(k) && { label: 'Find music like this', icon: 'compass', run: () => disco.pickSeed(uri, name) },
     { label: 'Open in a new tab', icon: 'plus', run: () => V.open(uri, true) },
     '-',
     k !== 'liked' && { label: 'Copy link', icon: 'mini', run: () => copy(uri) },
@@ -101,7 +103,9 @@ const acts = {
     ]);
   },
   playuri: el => playUri(el.dataset.uri, el.dataset.name).catch(bad),
-  showall: home.showAll, playfresh: el => home.playFresh(+el.dataset.i), others: home.others, knowit: home.knowIt,
+  showall: home.showAll,
+  discover: disco.show, discoclose: disco.hide, dmode: el => disco.setMode(el.dataset.m), dtoggle: el => disco.toggleFilter(el.dataset.k), dfilter: disco.pickFilter, dmore: disco.more, dclear: disco.clearSeed,
+  dseed: el => disco.pickSeed(el.dataset.uri, el.dataset.name), dplay: el => disco.play(+el.dataset.i), dsave: () => disco.saveList().catch(bad), knowit: disco.knowIt,
   toggle, next, prev: previous, shuffletoggle: () => setShuffle(!P.shuffle), repeat: cycleRepeat,
   like: () => P.uri && setLiked(P.uri, !P.liked, P.name),
   drawer: el => drawer(el.dataset.d), stage: () => stage(), mini: () => call('win.mini', !document.body.classList.contains('mini')),
@@ -158,7 +162,7 @@ addEventListener('keydown', e => {
   const did = fn => { e.preventDefault(); fn(); };
   if ($('#splash:not(.done)')) return;                          // still starting, or being set up
   if (c && k === 'k') return did(search);
-  if (e.key === 'Escape') { if ($('.menupop')) return did(closeMenu); if (spot.isOpen()) return did(spot.hide); if (typing) return e.target.blur(); if (document.body.classList.contains('stage')) return did(() => stage(false)); return; }
+  if (e.key === 'Escape') { if ($('.menupop')) return did(closeMenu); if (spot.isOpen()) return did(spot.hide); if (typing) return e.target.blur(); if (document.body.classList.contains('stage')) return did(() => stage(false)); if (disco.hide()) e.preventDefault(); return; }
   if (c && k === 't') return did(V.newTab);
   if (c && k === 'w') return did(() => V.closeTab());
   if (c && k === 'tab') return did(() => V.nextTab(e.shiftKey ? -1 : 1));

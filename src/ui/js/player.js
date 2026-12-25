@@ -214,7 +214,7 @@ export async function playUri(uri, name, shuffle) {
   await details(r.tracks.slice(0, 100).map(t => t.uri));
   playList(r.tracks.map(t => t.uri), shuffle ? -1 : 0, { uri, name: name || r.name }, { shuffle });
 }
-function remember(ctx) {
+export function remember(ctx) {
   if (!ctx?.uri) return;
   save({ recent: [{ uri: ctx.uri, name: ctx.plain || ctx.name }, ...settings.recent.filter(r => r.uri !== ctx.uri)].slice(0, 24) });
 }

@@ -6,3 +6,4 @@ export function save(patch) {
   Object.assign(settings, patch);
   localStorage.setItem('peegify', JSON.stringify(settings));
 }
+export const liked = () => ({ uri: settings.user ? `spotify:user:${settings.user.username}:collection` : '', name: 'Liked Songs' });

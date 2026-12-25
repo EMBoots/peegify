@@ -57,9 +57,11 @@ If you close Peegify instead, the update is installed the next time you start it
 - **BPM, key and play counts** on every song. Click a column to sort by it.
 - **Smooth mix**: plays any playlist in an order where tempo and key flow from one song to the next.
 - **A real shuffle**: every order is equally likely, and songs by the same artist are spread out where possible.
-- **Never listened to before**: songs on the home screen by artists that are in none of your likes, playlists, albums or followed
-  artists. They come from Discover Weekly, Release Radar, your Daily Mixes and the radios of artists you follow. Know one already?
-  Click the x on its cover. The home screen also has Spotify's mixes for you and new releases by your artists.
+- **Never listened to before**: the button at the top right of the home screen unfolds a dashboard with songs, artists and albums that
+  are in none of your likes, playlists, albums or followed artists. Search for an artist, or pick one of your playlists, to get music
+  like that. Filter by tempo, year, popularity and mood, then play it or save it as a playlist. Know an artist already? Click the x on
+  the cover. **Find music like this** is also in the right-click menu of artists and playlists.
+- **Recently played** at the top of the home screen, then Spotify's mixes for you and new releases by your artists.
 - **Sound quality** next to the song and on the stage: **Lossless**, or what it is instead. Hover over it to see why.
 - **Stage** (`F`): the cover, a record, and lyrics if you like.
 - **A glow in the colors of the cover** behind everything, or plain Peeg grey: click the logo, **Colors from the cover**.
@@ -79,6 +81,10 @@ If you close Peegify instead, the update is installed the next time you start it
   you to do it in the Spotify window instead.
 - Spotify often refuses to hand out your listening history. So "never listened to" means: not in your library or playlists, and not
   played in Peegify. The first time, Peegify needs a few minutes to read all your playlists. That list stays on your PC.
+- For the same reason, "Recently played" is what Peegify noticed itself: everything you play in it, and what you play in Spotify or on
+  your phone for at least half a minute while Peegify is open. Until there is enough, the albums from your On Repeat playlist fill it up.
+- "Music like this" comes from the radio playlists Spotify makes for every artist. What turns up on several of them, and is close in
+  tempo, year, popularity and key, comes first. Spotify does not give out genres.
 - Spotify does not tell other apps the quality it streams right now. The tag is worked out from the streaming quality you picked in
   Spotify, whether the song exists in lossless, and what the device can play. On a slow connection the real quality can be lower.
 - Peegify does not block ads or unlock anything. It can do what your account can do.
@@ -111,7 +117,8 @@ GitHub Actions builds the installer, tries it, and publishes the release. Every 
 | `src/host` | The window (C#, WebView2): runs the CLI and listens to the media session |
 | `src/ui` | Everything you see: plain HTML, CSS and JavaScript, no build step. Colors are at the top of `css/peegify.css` |
 | `src/ui/js/player.js` | Playback and the queue |
-| `src/ui/js/home.js` | The home screen and what counts as new to you |
+| `src/ui/js/home.js`, `discover.js` | The home screen, and the dashboard for new music |
+| `src/ui/js/taste.js` | What counts as new to you, and finding similar music |
 | `lib` | Microsoft's WebView2 files, unchanged (1.0.4443.33) |
 | `tools/make-icon.ps1` | Draws the icon |
 | `installer`, `.github/workflows/release.yml` | The installer and the release build |
