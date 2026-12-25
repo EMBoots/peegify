@@ -34,7 +34,7 @@ export function toast(text, cls = '', action) {
   t.innerHTML = `<span>${h(text)}</span>`;
   if (action) { const b = document.createElement('button'); b.textContent = action.label; b.onclick = () => { t.remove(); action.run(); }; t.append(b); }
   box.append(t);
-  setTimeout(() => { t.classList.add('out'); setTimeout(() => t.remove(), 300); }, action ? 7000 : 3200);
+  setTimeout(() => { t.classList.add('out'); setTimeout(() => t.remove(), 300); }, action ? 7000 : Math.max(3200, text.length * 55));
 }
 
 // items: { label, icon, run, on, sc, sub: [items] } | '-' | { head }

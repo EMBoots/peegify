@@ -1,6 +1,7 @@
-// Search, Spotlight style: Ctrl+K or /. Your library answers at once, Spotify a moment later.
+// Search, Spotlight style: Space, Ctrl+K or /. Your library answers at once, Spotify a moment later.
 import { cliJson } from './bridge.js';
 import { details, kind, library, meta } from './data.js';
+import { stage } from './panels.js';
 import { enqueue, playTrack } from './player.js';
 import { $, $$, h, icon, toast } from './ui.js';
 import { cover, open } from './views.js';
@@ -12,8 +13,8 @@ let type = '', items = [], sel = 0, run = 0, timer = 0, back = null;
 export const isOpen = () => !$('#spot').hidden;
 export function show(text) {
   const el = $('#spot');
-  if (el.hidden) {
-    back = document.activeElement;
+  if (!$('#q')) {                                         // closed, or showing the list of shortcuts
+    if (el.hidden) back = document.activeElement;
     el.hidden = false;
     el.innerHTML = `<div class="spot" role="dialog" aria-label="Search"><label>${icon('search')}<input id="q" placeholder="Songs, albums, artists, podcasts…" spellcheck="false" autocomplete="off"></label>
       <div class="chips">${TYPES.map(([t, n]) => `<button data-t="${t}">${n}</button>`).join('')}</div><div id="hits"></div>
@@ -78,9 +79,11 @@ function pick(i, queue, tab) {
   const song = ['track', 'episode'].includes(kind(it.uri));
   if (queue && song) { enqueue(it.uri, it.name); return; }
   hide();
+  if (!song) stage(false);
   if (song) playTrack(it.uri); else open(it.uri, tab ? 'front' : false);
 }
 function keys(e) {
+  if (e.key === ' ' && e.repeat && !e.target.value.trim()) e.preventDefault();      // still holding the Space that opened this
   if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (items.length) mark(sel + (e.key === 'ArrowDown' ? 1 : -1), true); }
   else if (e.key === 'Enter') { e.preventDefault(); pick(sel, e.shiftKey, e.ctrlKey); }
   else if (e.key === 'Tab') { e.preventDefault(); const i = TYPES.findIndex(t => t[0] === type); type = TYPES[(i + (e.shiftKey ? -1 : 1) + TYPES.length) % TYPES.length][0]; ask(); }

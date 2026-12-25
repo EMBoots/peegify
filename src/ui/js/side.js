@@ -4,7 +4,8 @@ import { kind, library, meta } from './data.js';
 import { P } from './player.js';
 import { save, settings } from './store.js';
 import { $, h, icon, toast } from './ui.js';
-import { cover, currentUri, liked } from './views.js';
+import { cover, currentUri, keepScroll, liked, list, render, slice } from './views.js';
+import { queue } from './panels.js';
 
 const KINDS = [['playlist', 'Playlists'], ['album', 'Albums'], ['artist', 'Artists'], ['show', 'Podcasts']];
 export const owned = uri => meta.get(uri)?.artists?.some(a => a.uri === 'spotify:user:' + settings.user?.username) && kind(uri) === 'playlist';
@@ -47,7 +48,7 @@ export function folder(uri) {
 }
 export async function addTo(playlist, uri, name) {
   const p = library.items.find(i => i.uri === playlist);
-  try { await cli('playlist', 'add', playlist, uri); toast(`Added ${name} to ${p?.name || 'the playlist'}`); } catch (e) { toast(e.message, 'bad'); }
+  try { await cli('playlist', 'add', playlist, uri); toast(`Added ${name} to ${p?.name || 'the playlist'}`); if (list?.uri === playlist) { keepScroll(); render(); } } catch (e) { toast(e.message, 'bad'); }
 }
 export function startDrops() {
   let song = null;
@@ -58,7 +59,8 @@ export function startDrops() {
     const g = $('#ghost'); g.textContent = '♪ ' + song.name; e.dataTransfer.setDragImage(g, 12, 12);
     document.body.classList.add('dragging');
   });
-  document.addEventListener('dragend', () => { song = null; document.body.classList.remove('dragging'); document.querySelectorAll('.over').forEach(x => x.classList.remove('over')); });
+  const over = () => { if (!song) return; song = null; document.body.classList.remove('dragging'); document.querySelectorAll('.over').forEach(x => x.classList.remove('over')); slice(true); queue(); };
+  document.addEventListener('dragend', over); addEventListener('pointerdown', over);
   const box = $('#sidelist');
   box.addEventListener('dragover', e => {
     const t = e.target.closest('[data-drop]');

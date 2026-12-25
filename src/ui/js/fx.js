@@ -7,7 +7,6 @@ const still = matchMedia('(prefers-reduced-motion: reduce)');
 export const moving = () => settings.motion && !still.matches;
 
 // ------------------------------------------------------------ colours
-const PEEG = [[277, 84, 44], [98, 78, 32], [277, 60, 30]];      // Peeg purple and green
 function toHsl(r, g, b) {
   r /= 255; g /= 255; b /= 255;
   const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn, l = (mx + mn) / 2;
@@ -25,33 +24,64 @@ export function colorsOf(url) {
       g.drawImage(img, 0, 0, n, n);
       let px; try { px = g.getImageData(0, 0, n, n).data; } catch { done(null); return; }
       const bins = Array.from({ length: 24 }, () => ({ w: 0, x: 0, y: 0, s: 0, l: 0 }));
-      let grey = 0;
       for (let i = 0; i < px.length; i += 4) {
         const [hue, s, l] = toHsl(px[i], px[i + 1], px[i + 2]);
         const w = s / 100 * (1 - Math.abs(l - 50) / 50);
-        grey += l;
         if (w < .06) continue;
         const b = bins[Math.floor(hue / 15) % 24], a = hue * Math.PI / 180;
         b.w += w; b.x += Math.cos(a) * w; b.y += Math.sin(a) * w; b.s += s * w; b.l += l * w;
       }
       const top = bins.filter(b => b.w > 4).sort((a, b) => b.w - a.w)
         .map(b => [(Math.atan2(b.y, b.x) * 180 / Math.PI + 360) % 360, b.s / b.w, b.l / b.w]);
-      if (!top.length) { const l = grey / (n * n); done([[260, 8, 20 + l * .25], [220, 10, 16 + l * .2], [280, 8, 22]]); return; }
+      // its light, middle and dark tones: all there is on a grey cover, and what goes with the color on one that has only one
+      const all = []; for (let i = 0; i < px.length; i += 4) all.push([px[i], px[i + 1], px[i + 2]]);
+      all.sort((a, b) => b[0] + b[1] + b[2] - a[0] - a[1] - a[2]);
+      const tone = from => { const l = all.slice(all.length * from, all.length * (from + .25)), m = k => l.reduce((s, p) => s + p[k], 0) / l.length, c = toHsl(m(0), m(1), m(2)); return [c[0], Math.min(top.length ? 60 : 22, c[1] * (1 - Math.abs(c[2] - 50) / 70)), c[2]]; };
+      const tones = [tone(.05), tone(.4), tone(.74)];
+      if (!top.length) { done(tones); return; }
       const far = (a, b) => Math.min(Math.abs(a - b), 360 - Math.abs(a - b));
       const pick = [top[0]];
       for (const t of top) if (pick.length < 3 && pick.every(p => far(p[0], t[0]) > 28)) pick.push(t);
-      while (pick.length < 3) pick.push([(pick[0][0] + 34 * pick.length) % 360, pick[0][1] * .8, pick[0][2] * .8]);
+      for (const t of tones) if (pick.length < 3) pick.push(t);
       done(pick);
     };
     img.src = url;
   });
 }
-export function paint(colors) {
-  const s = document.documentElement.style;
-  (colors || PEEG).forEach(([a, b, c], i) => {
-    s.setProperty(`--c${i + 1}`, `hsl(${a.toFixed(0)} ${Math.min(82, b).toFixed(0)}% ${Math.max(20, Math.min(42, c)).toFixed(0)}%)`);
-    if (!i) s.setProperty('--lit', `hsl(${a.toFixed(0)} ${Math.min(90, Math.max(b, 12)).toFixed(0)}% 74%)`);
+// The background: Peeg's plain grey, or rays in the colors of the cover, bursting from behind the middle of the window.
+// Drawn once per song into a small picture; turning and fading it then costs next to nothing.
+const SIZE = 1100, RAYS = 26;
+let front = 0;
+function burst(colors, seed) {
+  const all = $('#bg').children, c = all[front = 1 - front], g = c.getContext('2d'), mid = SIZE / 2;
+  c.width = c.height = SIZE;
+  let n = 7; for (const ch of seed) n = Math.imul(n, 31) + ch.charCodeAt(0) >>> 0;
+  const rnd = () => (n = Math.imul(n ^ n >>> 15, 2246822519) + 1 >>> 0) / 4294967296;
+  const shade = ([a, b, l], light) => `hsl(${a.toFixed(0)} ${Math.min(86, b).toFixed(0)}% ${(light ? Math.max(38, Math.min(62, l * .7 + 24)) : Math.max(13, Math.min(27, l * .45))).toFixed(0)}%)`;
+  const wide = Array.from({ length: RAYS }, () => .65 + rnd() * .7), sum = wide.reduce((a, b) => a + b);
+  const cone = g.createConicGradient(rnd() * 6, mid, mid);
+  let at = -wide[0] / sum / 2;      // the first ray lies across the seam, half at each end
+  const first = shade(colors[0], true), stop = (x, col) => cone.addColorStop(Math.max(0, Math.min(1, x)), col);
+  wide.forEach((w, i) => {          // bright rays in turn from the three colors, a dark one between each
+    const to = at + w / sum, col = shade(colors[(i >> 1) % 3], i % 2 === 0), soft = (to - at) * .16;
+    stop(at + soft, col); stop(to - soft, col);
+    at = to;
   });
+  stop(at + wide[0] / sum * .16, first); stop(1, first);
+  g.fillStyle = cone; g.fillRect(0, 0, SIZE, SIZE);
+  const fall = g.createRadialGradient(mid, mid, 0, mid, mid, mid);
+  const [a, b] = colors[0];
+  fall.addColorStop(0, `hsl(${a.toFixed(0)} ${Math.min(90, b).toFixed(0)}% 72% / .75)`); fall.addColorStop(.16, `hsl(${a.toFixed(0)} ${Math.min(90, b).toFixed(0)}% 50% / .12)`);
+  fall.addColorStop(.45, 'rgba(22, 22, 22, .05)'); fall.addColorStop(1, 'rgba(22, 22, 22, .72)');
+  g.fillStyle = fall; g.fillRect(0, 0, SIZE, SIZE);
+  c.classList.add('on'); all[1 - front].classList.remove('on');
+}
+export function paint(colors, seed = '') {
+  const s = document.documentElement.style;
+  document.body.classList.toggle('burst', !!colors);
+  if (colors) burst(colors, seed); else for (const c of $('#bg').children) c.classList.remove('on');
+  const [a, b] = colors?.[0] || [277, 84];                        // Peeg purple
+  s.setProperty('--lit', `hsl(${a.toFixed(0)} ${Math.min(90, Math.max(b, 12)).toFixed(0)}% 74%)`);
 }
 
 // ------------------------------------------------------------ the wave: a seek bar that ripples while music plays

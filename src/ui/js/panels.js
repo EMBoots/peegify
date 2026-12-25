@@ -2,7 +2,7 @@
 import { details, image, meta } from './data.js';
 import { colorsOf, clock, paint } from './fx.js';
 import { loadLyrics } from './lyrics.js';
-import { dropFlow, flow, jumpFlow, moveQueued, onPlayer, P, unqueue } from './player.js';
+import { dropFlow, flow, jumpFlow, moveFlow, moveQueued, onPlayer, P, playQueued, unqueue } from './player.js';
 import { save, settings } from './store.js';
 import { $, $$, h, icon } from './ui.js';
 import { drawItems } from './side.js';
@@ -22,7 +22,7 @@ function track() {
   $('#chips').innerHTML = [m?.bpm && `${m.bpm} BPM`, m?.key && `Key of ${m.key.replace('m', ' minor')}`, m?.date && m.date.slice(0, 4), m?.plays && `${Number(m.plays).toLocaleString()} plays`].filter(Boolean).map(x => `<span>${h(x)}</span>`).join('');
   $('#stagealbum').innerHTML = m?.album ? `<a data-act="open" data-uri="${h(m.album.uri)}">${h(m.album.name)}</a>` : '';
   const src = settings.artColors ? m?.image || '' : '';
-  if (src !== painted || !src) { painted = src; if (src) colorsOf(image(src, 64)).then(c => { if (painted === src) paint(c); }); else paint(null); }
+  if (src !== painted || !src) { painted = src; if (src) colorsOf(image(src, 64)).then(c => { if (painted === src) paint(c, src); }); else paint(null); }
   if ((settings.drawer === 'lyrics' || document.body.classList.contains('stage')) && (m || !P.uri)) loadLyrics();
   slice(true); drawItems(); clock();
 }
@@ -43,7 +43,7 @@ const likedNow = () => $$('[data-act=like]').forEach(b => { b.classList.toggle('
 
 // ------------------------------------------------------------ queue
 export function queue() {
-  if (settings.drawer !== 'queue') return;
+  if (settings.drawer !== 'queue' || document.body.classList.contains('dragging')) return;
   const box = $('#drawerbody'), row = (t, what, i) => {
     const m = meta.get(t.uri);
     return `<div class="q" data-uri="${h(t.uri)}" data-name="${h(m?.name || t.name)}" data-q="${what}" data-i="${i}" draggable="true">${cover(m?.image, 64)}<span><b>${h(m?.name || t.name)}</b><small>${h(m ? m.artists.map(a => a.name).join(', ') : t.artist)}</small></span><button data-act="unqueue" aria-label="Remove">${icon('x')}</button></div>`;
@@ -55,23 +55,24 @@ export function queue() {
     ${first.length ? '<div class="mp-h">Up next</div>' + first.map(([t, i]) => row(t, 'queue', i)).join('') : ''}
     ${later.length ? `<div class="mp-h">${P.context?.name ? 'Then, from ' + h(P.context.name) : 'Then'}</div>` + later.map(([t, i]) => row(t, flow.on ? 'flow' : 'ctx', i)).join('') : ''}`;
   box.scrollTop = top;
-  if (flow.on) { const miss = later.map(x => x[0].uri).filter(u => !meta.has(u)); if (miss.length) details(miss).then(queue); }
+  if (flow.on) { const miss = later.map(x => x[0].uri).filter(u => !meta.has(u)); if (miss.length) details(miss).then(() => { if (miss.some(u => meta.has(u))) queue(); }); }
 }
 export function queueAct(el, what) {
   const q = el.closest('.q'), i = +q.dataset.i, f = q.dataset.q === 'flow';
   if (what === 'remove') { q.remove(); if (f) dropFlow(i); else unqueue(i); }
-  else if (f) jumpFlow(i);
+  else if (f) jumpFlow(i); else if (q.dataset.q === 'queue') playQueued(i);
 }
 export function startQueueDrag() {
-  let from = null; const box = $('#drawerbody'), clear = () => $$('.q.drop', box).forEach(x => x.classList.remove('drop'));
+  let from = null; const box = $('#drawerbody'), clear = () => $$('.q.drop', box).forEach(x => x.classList.remove('drop', 'under'));
   box.addEventListener('dragstart', e => { from = e.target.closest('.q[data-q]'); });
   box.addEventListener('dragend', () => { from = null; clear(); });
-  box.addEventListener('dragover', e => { const t = e.target.closest('.q[data-q]'); clear(); if (from && t && t !== from && t.dataset.q === from.dataset.q) { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; t.classList.add('drop'); } });
+  box.addEventListener('dragover', e => { const t = e.target.closest('.q[data-q]'); clear(); if (from && t && t !== from && t.dataset.q === from.dataset.q) { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; const r = t.getBoundingClientRect(); t.classList.add('drop'); t.classList.toggle('under', e.clientY > r.top + r.height / 2); } });
   box.addEventListener('drop', e => {
     const t = e.target.closest('.q.drop'); if (!from || !t) return;
     e.preventDefault();
-    const a = +from.dataset.i, b = +t.dataset.i;
-    if (from.dataset.q === 'flow') { flow.list.splice(b, 0, ...flow.list.splice(a, 1)); queue(); } else { t.before(from); moveQueued(a, b); }
+    const a = +from.dataset.i, line = +t.dataset.i + (t.classList.contains('under') ? 1 : 0), b = line > a ? line - 1 : line;      // it lands where the line is
+    if (a === b) return;
+    if (from.dataset.q === 'flow') { moveFlow(a, b); } else moveQueued(a, b);
   });
 }
 export function drawer(which) {
@@ -80,6 +81,7 @@ export function drawer(which) {
 }
 export function drawDrawer() {
   const d = settings.drawer, box = $('#drawerbody');
+  delete box.dataset.shows;
   document.body.classList.toggle('drawer', !!d);
   $$('[data-act=drawer]').forEach(b => b.classList.toggle('on', b.dataset.d === d));
   if (d === 'lyrics') { box.setAttribute('data-lyrics', ''); loadLyrics(); } else { box.removeAttribute('data-lyrics'); box.classList.remove('synced'); if (d) queue(); else box.innerHTML = ''; }

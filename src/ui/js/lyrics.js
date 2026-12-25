@@ -44,6 +44,8 @@ const SAY = { wait: '<div class="wait small"><i></i><i></i><i></i></div>', none:
   off: '<div class="ask"><b>Lyrics that follow the song</b><p>They come from lrclib.net, a free community library. Turning this on sends it the title, artist, album and length of the songs you play. Nothing else.</p><button class="btn go" data-act="lyricson">Turn on lyrics</button></div>' };
 export function draw() {
   $$('[data-lyrics]').forEach(el => {
+    const key = now.uri + ' ' + now.state; if (el.dataset.shows === key) return;      // stay where you scrolled to
+    el.dataset.shows = key;
     el.innerHTML = now.state !== 'ok' ? SAY[now.state] : now.lines ? now.lines.map((l, i) => `<p data-l="${i}">${h(l.words) || '♪'}</p>`).join('') : `<div class="plainlyrics">${h(now.text)}</div>`;
     el.scrollTop = 0; el.dataset.at = '-1'; el.classList.toggle('synced', !!now.lines);
   });

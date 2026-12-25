@@ -19,12 +19,18 @@ export const call = (method, ...args) => new Promise((ok, no) => {
   host.postMessage({ id, method, args });
 });
 
+// Playing inside Peegify: web.js answers the same questions as Spotify's control tool, from the Web API.
+let stand = null;
+export const answerWith = fn => { stand = fn; };
+
 export async function cli(...args) {
+  if (stand) return stand(args.map(String));
   const r = await call('cli', ...args.map(String));
   if (r.code) throw new Error(r.err || r.out.trim() || 'Spotify said no');
   return r.out;
 }
 export async function cliJson(...args) {
+  if (stand) return stand(args.map(String));
   const out = await cli(...args, '--format', 'json');
   try { return JSON.parse(out); } catch { throw new Error('Spotify gave an answer Peegify could not read'); }
 }

@@ -4,15 +4,20 @@ import { detail, image, kind, library, loadLibrary, meta, openCache, tracksOf } 
 import { moving, wave, xmas, season } from './fx.js';
 import * as lyrics from './lyrics.js';
 import { drawDrawer, drawer, queueAct, repaint, stage, startPanels, startQueueDrag } from './panels.js';
-import { cycleRepeat, enqueue, loadDevices, moveTo, next, P, playList, playNext, playUri, position, previous, seek, setLiked, setShuffle, setVolume, startPlayer, toggle } from './player.js';
+import { cycleRepeat, enqueue, loadDevices, moveTo, next, P, playList, playNext, playUri, position, previous, seek, setLiked, setShuffle, playSolo, setVolume, startPlayer, toggle } from './player.js';
+import { layout, startResize } from './resize.js';
+import * as setup from './setup.js';
 import { addTo, drawItems, drawSide, folder, myPlaylists, owned, startDrops } from './side.js';
+import * as solo from './solo.js';
 import * as spot from './spotlight.js';
 import { save, settings } from './store.js';
 import { checkNow, startUpdates, updateClick, updates } from './updates.js';
 import { $, $$, closeMenu, h, icon, menu, toast } from './ui.js';
 import * as V from './views.js';
+import { useWeb } from './web.js';
 
 const bad = e => toast(e.message, 'bad');
+const web = () => settings.engine === 'web';
 const link = uri => { const [, t, id] = uri.split(':'); return `https://open.spotify.com/${t}/${id}`; };
 const copy = uri => navigator.clipboard.writeText(link(uri)).then(() => toast('Link copied'), bad);
 const everything = async uri => (await tracksOf(uri)).tracks.map(t => t.uri);
@@ -49,15 +54,20 @@ function settingsMenu(x, y) {
   const flip = (key, then) => () => { save({ [key]: !settings[key] }); then?.(); };
   menu(x, y, [
     { head: 'Look' },
-    { label: 'Colors from the cover', on: settings.artColors, run: flip('artColors', repaint) },
+    { label: 'Starburst from the cover', on: settings.artColors, run: flip('artColors', repaint) },
     { label: 'Moving background', on: settings.motion, run: flip('motion', look) },
     season() && { label: 'Christmas theme', on: settings.xmas, run: flip('xmas', xmas) },
     '-',
     { label: 'Lyrics from lrclib.net', on: settings.lyrics, run: flip('lyrics', lyrics.loadLyrics) },
     '-',
+    { head: 'Music comes from' },
+    { label: 'Peegify itself', on: web(), run: () => setup.change('web') },
+    { label: 'The Spotify app', on: !web(), run: () => setup.change('app') },
+    web() && { label: 'Sign out of Spotify', icon: 'x', run: () => call('account.forget').then(() => { save({ engine: '' }); location.reload(); }) },
+    '-',
     { label: 'New playlist', icon: 'plus', run: () => V.newPlaylist().catch(bad) },
     { label: 'Reload library', icon: 'repeat', run: () => refreshLibrary().then(() => toast('Library is up to date'), bad) },
-    { label: 'Open the Spotify window', icon: 'max', run: () => cli('open').catch(bad) },
+    !web() && { label: 'Open the Spotify window', icon: 'max', run: () => cli('open').catch(bad) },
     { label: 'Keyboard shortcuts', icon: 'more', sc: '?', run: help },
     '-',
     { label: updates.installed ? 'Check for updates' : 'Open the releases page', icon: 'next', sc: updates.version, run: checkNow },
@@ -69,12 +79,13 @@ async function devicesMenu(el) {
   menu(r.left - 60, r.top - 8, [{ head: 'Play on' }, ...P.devices.map(d => ({ label: d.is_self ? `This PC (${d.name})` : d.name, on: d.is_active, run: () => moveTo(d) }))], { up: true });
 }
 function help() {
-  const k = [['Space', 'Play or pause'], ['Ctrl K  or  /', 'Search'], ['Ctrl → / ←', 'Next / previous song'], ['Ctrl ↑ / ↓', 'Volume'], ['→ / ←', 'Skip 5 seconds'], ['F', 'Stage'], ['Q', 'Queue'], ['L', 'Lyrics'], ['M', 'Mini player'], ['S', 'Shuffle'],
+  const k = [['Space', 'Search'], ['K  or  Ctrl Space', 'Play or pause'], ['Ctrl → / ←', 'Next / previous song'], ['Ctrl ↑ / ↓', 'Volume'], ['→ / ←', 'Skip 5 seconds'], ['F', 'Stage'], ['Q', 'Queue'], ['L', 'Lyrics'], ['M', 'Mini player'], ['S', 'Shuffle'],
     ['Ctrl T / Ctrl W', 'New tab / close tab'], ['Ctrl Tab', 'Next tab'], ['Alt ← / →', 'Back / forward'], ['Middle click', 'Open in a new tab']];
   const el = $('#spot');
   el.hidden = false; el.onpointerdown = e => { if (e.target === el) spot.hide(); };
   el.innerHTML = `<div class="spot help" role="dialog" aria-label="Keyboard shortcuts"><h2>Keyboard shortcuts</h2>${k.map(([a, b]) => `<div><kbd>${h(a)}</kbd><span>${h(b)}</span></div>`).join('')}</div>`;
 }
+const search = () => { if (document.body.classList.contains('mini')) call('win.mini', false); spot.show(); };
 const leave = uri => { stage(false); if (document.body.classList.contains('mini')) call('win.mini', false); V.open(uri); };
 
 // ------------------------------------------------------------ what a click does, by data-act
@@ -101,12 +112,12 @@ const acts = {
   toggle, next, prev: previous, shuffletoggle: () => setShuffle(!P.shuffle), repeat: cycleRepeat,
   like: () => P.uri && setLiked(P.uri, !P.liked, P.name),
   drawer: el => drawer(el.dataset.d), stage: () => stage(), mini: () => call('win.mini', !document.body.classList.contains('mini')),
-  devices: devicesMenu, search: () => spot.show(), settings: el => { const r = el.getBoundingClientRect(); settingsMenu(r.left, r.bottom + 6); },
+  devices: devicesMenu, search, settings: el => { const r = el.getBoundingClientRect(); settingsMenu(r.left, r.bottom + 6); },
   kind: el => { if (settings.side === el.dataset.k) V.open('library:' + el.dataset.k); save({ side: el.dataset.k }); drawSide(); },
   folder: el => folder(el.dataset.f), unqueue: el => queueAct(el, 'remove'),
   lyricson: () => { save({ lyrics: true }); lyrics.loadLyrics(); },
   update: updateClick,
-  min: () => call('win.min'), max: () => call('win.max'), close: () => call('win.close'),
+  min: () => call('win.min'), max: () => call('win.max'), close: () => { if (web()) solo.place(); call('win.close'); },
 };
 const clickRow = i => { const t = V.list.rows[i]; if (t.uri === P.uri && P.context?.uri === V.list.uri) toggle(); else V.playShown(i); };
 function renameHere() {
@@ -118,6 +129,7 @@ function renameHere() {
 }
 
 document.addEventListener('click', e => {
+  if (e.target.closest('.grip')) return;                       // the end of a drag, not a click on the heading
   const el = e.target.closest('[data-act]');
   if (el) { if (!el.disabled) acts[el.dataset.act]?.(el, e); return; }
   const row = e.target.closest('.row');
@@ -135,6 +147,7 @@ document.addEventListener('auxclick', e => {
 });
 addEventListener('mousedown', e => { if (e.button === 1) e.preventDefault(); if (e.button === 3) V.go(-1); if (e.button === 4) V.go(1); });
 document.addEventListener('contextmenu', e => {
+  if (e.target.closest('input:not([type=range]), [contenteditable=plaintext-only]')) return;      // Windows' own menu, with Paste
   e.preventDefault();
   const el = e.target.closest('[data-uri]') || (e.target.closest('#player, #stage, .q.now') && P.uri ? { dataset: { uri: P.uri, name: P.name } } : null);
   if (!el) return;
@@ -143,10 +156,15 @@ document.addEventListener('contextmenu', e => {
   else thingMenu(e.clientX, e.clientY, uri, name || meta.get(uri)?.name);
 });
 
+// Space opens the search from anywhere, also right after a click on a button. Only when you walk through the buttons with Tab does it press them.
+let walking = false;
+addEventListener('pointerdown', () => { walking = false; }, true);
 addEventListener('keydown', e => {
+  if (e.key === 'Tab' && !e.ctrlKey) walking = true;
   const typing = e.target.matches('input:not([type=range]), textarea, [contenteditable=plaintext-only]'), c = e.ctrlKey, k = e.key.toLowerCase();
   const did = fn => { e.preventDefault(); fn(); };
-  if (c && k === 'k') return did(() => spot.show());
+  if ($('#splash:not(.done)')) return;                          // still starting, or being set up
+  if (c && k === 'k') return did(search);
   if (e.key === 'Escape') { if ($('.menupop')) return did(closeMenu); if (spot.isOpen()) return did(spot.hide); if (typing) return e.target.blur(); if (document.body.classList.contains('stage')) return did(() => stage(false)); return; }
   if (c && k === 't') return did(V.newTab);
   if (c && k === 'w') return did(() => V.closeTab());
@@ -156,14 +174,16 @@ addEventListener('keydown', e => {
   if (e.altKey && k === 'arrowright') return did(() => V.go(1));
   if (typing || e.altKey || spot.isOpen()) return;
   if (c) {
-    const f = { arrowright: next, arrowleft: previous, arrowup: () => setVolume(P.volume + 5), arrowdown: () => setVolume(P.volume - 5) }[k];
+    const f = { ' ': toggle, arrowright: next, arrowleft: previous, arrowup: () => setVolume(P.volume + 5), arrowdown: () => setVolume(P.volume - 5) }[k];
     if (f) did(f);
     return;
   }
   if (e.key === 'Enter' && e.target.matches('[data-act]:not(button)')) return did(() => e.target.click());
-  if (k === ' ' && e.target.matches('button')) return;
-  const f = { ' ': toggle, '/': () => spot.show(), '?': help, f: () => stage(), q: () => drawer('queue'), l: () => drawer('lyrics'), m: acts.mini, s: () => setShuffle(!P.shuffle), arrowright: () => seek(position() + 5000), arrowleft: () => seek(position() - 5000) }[k];
-  if (f && !$('.menupop')) did(f);
+  if (k === ' ' && walking && e.target.matches('button, [role=button], [role=link]')) return e.target.matches('button') ? undefined : did(() => e.target.click());
+  const mini = document.body.classList.contains('mini');
+  const f = { ' ': mini ? toggle : search, k: toggle, '/': search, '?': help, f: () => stage(), q: () => drawer('queue'), l: () => drawer('lyrics'), m: acts.mini, s: () => setShuffle(!P.shuffle), arrowright: () => seek(position() + 5000), arrowleft: () => seek(position() - 5000) }[k];
+  if (!f || $('.menupop') || (k.startsWith('arrow') && e.target.matches('input[type=range]'))) return;
+  did(e.repeat && !k.startsWith('arrow') ? () => {} : f);
 });
 
 // ------------------------------------------------------------ start
@@ -172,14 +192,24 @@ async function refreshLibrary() { await loadLibrary(); drawItems(); }
 function windowState(s) {
   document.body.classList.toggle('mini', s.mini); document.body.classList.toggle('max', s.max);
   document.documentElement.toggleAttribute('data-away', s.min);
-  requestAnimationFrame(() => V.slice(true));
+  requestAnimationFrame(() => { layout(); V.slice(true); });
+}
+const splash = html => { const s = $('#splash'); s.onclick = null; s.className = ''; s.innerHTML = '<img src="img/peeg-logo.png" alt="">' + html; };
+async function connect() {
+  if (!settings.engine) { await setup.choose(); splash('<p>Starting Peegify</p>'); }
+  if (!web()) return waitForSpotify();
+  useWeb(); playSolo(solo);
+  while (true) {
+    if (!(await call('account.state')).connected) { await setup.reconnect(); if (!web()) { location.reload(); await new Promise(() => {}); } splash('<p>Starting Peegify</p>'); }
+    try { settings.user = await cliJson('me'); return; } catch (e) { if ((await call('account.state')).connected) throw e; }
+  }
 }
 async function waitForSpotify() {
   if (!(await call('spotify.installed'))) throw new Error('nospotify');
   for (let i = 0; i < 90; i++) {
     const s = await cliJson('status').catch(() => ({}));
     if (s.logged_in) return;
-    if (i === 2) await call('spotify.start');
+    if (!i) await call('spotify.start');
     $('#splash p').textContent = s.running ? (i > 12 ? 'Waiting for you to sign in to Spotify' : 'Spotify is waking up') : 'Starting Spotify';
     await new Promise(r => setTimeout(r, 1000));
   }
@@ -198,22 +228,25 @@ async function start() {
   on('window', windowState); windowState(await call('win.state'));
   document.addEventListener('route', drawItems);
   document.addEventListener('library', drawItems);
+  call('keys', false); call('upcoming');                        // left over from before the page was loaded again
   await startUpdates();
   await openCache();
-  try { await waitForSpotify(); } catch (e) {
-    $('#splash').classList.add('stuck');
+  document.addEventListener('signedout', () => { if (!$('#splash')) toast('Spotify signed Peegify out', 'bad', { label: 'Sign in', run: () => location.reload() }); });
+  try { await connect(); } catch (e) {
+    splash('<p></p><div class="end"><button class="btn go">Try again</button><button class="btn">Choose where music comes from</button></div>'); $('#splash').className = 'stuck';
+    const [again, other] = $$('#splash button'); again.onclick = () => location.reload(); other.onclick = () => { save({ engine: '' }); location.reload(); };
     $('#splash p').innerHTML = e.message === 'nospotify'
       ? 'Peegify needs the Spotify desktop app from spotify.com, version 1.3 or newer. The Microsoft Store version does not have the part Peegify talks to.'
-      : h(e.message) + '. Sign in to the Spotify app, then start Peegify again.';
+      : h(e.message) + (web() ? '' : '. Sign in to the Spotify app, then try again.');
     return;
   }
   settings.user = await cliJson('me').then(u => ({ username: u.username, display_name: u.display_name || u.username })).catch(() => settings.user);
   save({});
-  startPanels(); startDrops(); startQueueDrag(); drawSide(); V.render();
+  startResize(); startPanels(); startDrops(); startQueueDrag(); drawSide(); V.render();
   $('#splash').classList.add('done'); setTimeout(() => $('#splash').remove(), 700);
   await startPlayer();
   detail(V.liked().uri).then(drawItems);
-  loadLibrary().then(() => { drawItems(); if ($('#view').classList.contains('v-home')) V.render(); }).catch(bad);
-  setInterval(() => { if (!document.hidden) { loadLibrary().then(drawItems).catch(() => {}); xmas(); } }, 10 * 60000);
+  loadLibrary().then(() => { drawItems(); if ($('#view').classList.contains('v-home')) { V.keepScroll(); V.render(); } }).catch(bad);
+  setInterval(() => { if (!document.hidden) { loadLibrary().then(drawItems).catch(() => {}); xmas(); } }, (web() ? 45 : 10) * 60000);
 }
 start().catch(e => { $('#splash').classList.add('stuck'); $('#splash p').textContent = e.message; });

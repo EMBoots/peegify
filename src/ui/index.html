@@ -2,13 +2,13 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data:; connect-src https://lrclib.net">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data:; connect-src https://lrclib.net; frame-src https://player.peegify.example">
 <title>Peegify</title>
 <link rel="icon" href="img/icon.png">
 <link rel="stylesheet" href="css/peegify.css">
 </head>
 <body class="idle">
-<div id="bg" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+<div id="bg" aria-hidden="true"><canvas></canvas><canvas></canvas></div>
 <canvas id="snow" aria-hidden="true"></canvas>
 <div id="edge" aria-hidden="true"></div>
 
@@ -18,7 +18,7 @@
   <button class="ib" id="fwd" data-act="fwd" data-icon="fwd" title="Forward (Alt+→)" aria-label="Forward"></button>
   <div id="tabs" role="tablist"></div>
   <button id="update" data-act="update" hidden></button>
-  <button class="searchpill" data-act="search" data-icon="search"><span>Search</span><kbd>Ctrl K</kbd></button>
+  <button class="searchpill" data-act="search" data-icon="search"><span>Search</span><kbd>Space</kbd></button>
   <div class="win">
     <button data-act="min" data-icon="min" aria-label="Minimize"></button><button data-act="max" data-icon="max" aria-label="Maximize"></button><button data-act="close" data-icon="x" class="cl" aria-label="Close"></button>
   </div>
@@ -31,7 +31,9 @@
       <input id="sidefind" placeholder="Filter your library" spellcheck="false"></label>
     <div id="sidelist"></div>
   </aside>
+  <div class="split" data-split="side" role="separator" aria-orientation="vertical" aria-label="Width of your library" tabindex="0" title="Drag to resize, double-click to reset"></div>
   <section id="view" class="area" tabindex="-1"></section>
+  <div class="split" data-split="drawer" role="separator" aria-orientation="vertical" aria-label="Width of the queue" tabindex="0" title="Drag to resize, double-click to reset"></div>
   <aside id="drawer" class="area" aria-label="Queue and lyrics">
     <div class="dtabs"><button data-act="drawer" data-d="queue">Queue</button><button data-act="drawer" data-d="lyrics">Lyrics</button></div>
     <div id="drawerbody"></div>

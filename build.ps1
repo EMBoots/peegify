@@ -10,7 +10,7 @@ New-Item -ItemType Directory -Force $out | Out-Null
 
 $refs = @(
   "$fw\System.Runtime.dll", "$fw\System.Runtime.WindowsRuntime.dll", "$fw\System.Runtime.InteropServices.WindowsRuntime.dll",
-  "$fw\System.Web.Extensions.dll", "$fw\System.Windows.Forms.dll", "$fw\System.Drawing.dll",
+  "$fw\System.Web.Extensions.dll", "$fw\System.Net.Http.dll", "$fw\System.Security.dll", "$fw\System.Windows.Forms.dll", "$fw\System.Drawing.dll",
   "$md\Windows.Foundation.winmd", "$md\Windows.Media.winmd", "$md\Windows.Storage.winmd",
   "$lib\Microsoft.Web.WebView2.Core.dll", "$lib\Microsoft.Web.WebView2.WinForms.dll"
 ) | ForEach-Object { "/r:$_" }
