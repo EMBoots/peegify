@@ -3,13 +3,13 @@ import { cliJson } from './bridge.js';
 
 export const meta = new Map();
 const KEEP = 30 * 864e5;
-const FIELDS = 'duration,content_ratings,genres,total_plays,release_date,bpm,key,mode,camelot_key,monthly_listeners';
+const FIELDS = 'duration,content_ratings,genres,total_plays,formats,release_date,bpm,key,mode,camelot_key,monthly_listeners';
 let db = null;
 
 export function openCache() {
   return new Promise(done => {
-    const r = indexedDB.open('peegify', 1);
-    r.onupgradeneeded = () => r.result.createObjectStore('meta', { keyPath: 'uri' });
+    const r = indexedDB.open('peegify', 2);
+    r.onupgradeneeded = e => { if (e.oldVersion < 1) r.result.createObjectStore('meta', { keyPath: 'uri' }); r.result.createObjectStore('kept'); };
     r.onerror = () => done();                         // no cache, only slower
     r.onsuccess = () => {
       db = r.result;
@@ -17,13 +17,21 @@ export function openCache() {
       all.onerror = () => done();
       all.onsuccess = () => {
         const old = [];
-        for (const e of all.result) if (Date.now() - e.at < KEEP) meta.set(e.uri, e); else old.push(e.uri);
+        for (const e of all.result) if (Date.now() - e.at < KEEP && 'lossless' in e) meta.set(e.uri, e); else old.push(e.uri);
         if (old.length) { const s = db.transaction('meta', 'readwrite').objectStore('meta'); old.forEach(u => s.delete(u)); }
         done();
       };
     };
   });
 }
+
+// bigger things to remember, by name
+export const recall = name => new Promise(done => {
+  if (!db) { done(null); return; }
+  const r = db.transaction('kept').objectStore('kept').get(name);
+  r.onsuccess = () => done(r.result || null); r.onerror = () => done(null);
+});
+export const store = (name, value) => { if (db) db.transaction('kept', 'readwrite').objectStore('kept').put(value, name); };
 
 const decoder = document.createElement('textarea');
 export const plain = s => { decoder.innerHTML = String(s || '').replace(/<[^>]*>/g, ''); return decoder.value; };
@@ -44,7 +52,7 @@ function tidy(e) {
     artists: (e.contributors || []).map(c => ({ name: c.name, uri: c.uri || '' })), album: e.parent || null,
     dur: +m.duration || 0, bpm: Math.round(+m.bpm) || 0, key: m.key ? m.key + (m.mode === 'minor' ? 'm' : '') : '', camelot: m.camelot_key || '',
     plays: +m.total_plays || 0, date: m.release_date || '', genres: m.genres || '', listeners: +m.monthly_listeners || 0,
-    explicit: /explicit/i.test(m.content_ratings || ''),
+    lossless: /LOSSLESS/.test(m.formats || ''), explicit: /explicit/i.test(m.content_ratings || ''),
   };
 }
 
@@ -76,7 +84,7 @@ export const kind = uri => /:collection$/.test(uri) ? 'liked' : (uri || '').spli
 export async function tracksOf(uri) {
   const r = await cliJson('playlist', 'get', uri, '--limit', 10000);
   r.tracks = (r.tracks || []).map((t, i) => ({
-    uri: t.uri, name: t.name, artist: (t.artists || []).join(', ') || t.show_name || '', album: t.album || t.show_name || '', pos: t.position ?? i, desc: t.description || '',
+    uri: t.uri, name: t.name, artists: t.artists || [], artist: (t.artists || []).join(', ') || t.show_name || '', album: t.album || t.show_name || '', pos: t.position ?? i, desc: t.description || '',
   }));
   r.description = plain(r.description);
   return r;

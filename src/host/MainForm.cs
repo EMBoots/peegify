@@ -129,6 +129,7 @@ namespace Peegify
                 case "media.state": return await media.State();
                 case "spotify.start": Cli.StartSpotify(); return true;
                 case "spotify.tuck": tuck.Set((bool)a[0]); return true;
+                case "spotify.quality": return Cli.Quality((string)a[0]);
                 case "spotify.installed": return File.Exists(Cli.CliPath);
                 case "update.state": return updates.State();
                 case "update.check": await updates.Check(); return updates.State();

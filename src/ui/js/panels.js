@@ -3,6 +3,7 @@ import { details, image, meta } from './data.js';
 import { colorsOf, clock, paint } from './fx.js';
 import { loadLyrics } from './lyrics.js';
 import { dropFlow, flow, jumpFlow, moveFlow, moveQueued, onPlayer, P, playQueued, unqueue } from './player.js';
+import { drawQuality } from './quality.js';
 import { save, settings } from './store.js';
 import { $, $$, h, icon } from './ui.js';
 import { drawItems } from './side.js';
@@ -15,10 +16,9 @@ function track() {
   document.body.classList.toggle('idle', !P.uri);
   document.title = P.name ? `${P.name} · ${P.artist}` : 'Peegify';
   $$('[data-title]').forEach(e => { e.textContent = P.name || 'Nothing playing'; e.title = P.name; });
-  $$('[data-artist]').forEach(e => { e.innerHTML = P.name ? artistLinks(m, P.artist) : 'Pick something, or roll the dice'; });
+  $$('[data-artist]').forEach(e => { e.innerHTML = P.name ? artistLinks(m, P.artist) : 'Pick something to play'; });
   $$('[data-art]').forEach(e => { const src = m?.image || '', size = +e.dataset.art; if (e.dataset.src !== src) { e.dataset.src = src; e.innerHTML = cover(src, size); } });
-  const beat = m?.bpm ? 60 / m.bpm * (m.bpm > 140 ? 2 : 1) : 0;
-  document.documentElement.style.setProperty('--beat', (beat || 1.500).toFixed(3) + 's');
+  drawQuality();
   $('#chips').innerHTML = [m?.bpm && `${m.bpm} BPM`, m?.key && `Key of ${m.key.replace('m', ' minor')}`, m?.date && m.date.slice(0, 4), m?.plays && `${Number(m.plays).toLocaleString()} plays`].filter(Boolean).map(x => `<span>${h(x)}</span>`).join('');
   $('#stagealbum').innerHTML = m?.album ? `<a data-act="open" data-uri="${h(m.album.uri)}">${h(m.album.name)}</a>` : '';
   const src = settings.artColors ? m?.image || '' : '';
@@ -36,6 +36,7 @@ function state() {
 }
 function volume() {
   $$('.volbar').forEach(v => { v.value = P.volume; v.style.setProperty('--v', P.volume + '%'); });
+  drawQuality();
   const d = P.devices.find(x => x.is_active), away = d && !d.is_self;
   $('#devname').textContent = away ? d.name : ''; $('[data-act=devices]').classList.toggle('on', !!away);
 }

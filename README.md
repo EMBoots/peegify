@@ -51,14 +51,17 @@ If you close Peegify instead, the update is installed the next time you start it
 
 ## What is in it
 
-- **Tabs**, back and forward, middle click for a new tab, like in Peeg Browser.
+- **Tabs** you can drag into any order, back and forward, middle click for a new tab, like in Peeg Browser.
 - **Search**: press `Space` anywhere (or `Ctrl+K`, or `/`). Your library answers at once. Play and pause is `K` or `Ctrl+Space`.
 - **Make it fit**: drag the borders of the library, the queue and the columns of a song list. Double-click a border to reset it.
 - **BPM, key and play counts** on every song. Click a column to sort by it.
 - **Smooth mix**: plays any playlist in an order where tempo and key flow from one song to the next.
 - **A real shuffle**: every order is equally likely, and songs by the same artist are spread out where possible.
-- **Roll the dice**: something at random from your library.
-- **Stage** (`F`): the cover, a record, and lyrics if you like. The cover pulses at the song's BPM.
+- **Never listened to before**: songs on the home screen by artists that are in none of your likes, playlists, albums or followed
+  artists. They come from Discover Weekly, Release Radar, your Daily Mixes and the radios of artists you follow. Know one already?
+  Click the x on its cover. The home screen also has Spotify's mixes for you and new releases by your artists.
+- **Sound quality** next to the song and on the stage: **Lossless**, or what it is instead. Hover over it to see why.
+- **Stage** (`F`): the cover, a record, and lyrics if you like.
 - **A glow in the colors of the cover** behind everything, or plain Peeg grey: click the logo, **Colors from the cover**.
 - **Mini player** (`M`), always on top.
 - **Lyrics** (`L`) that follow the song. Off until you turn them on, because they come from [lrclib.net](https://lrclib.net),
@@ -74,7 +77,10 @@ If you close Peegify instead, the update is installed the next time you start it
   Spotify's queue. When you close Peegify it hands over the next 25, so the music carries on.
 - Peegify only removes a song from a playlist when it can be sure which one it is. If a playlist has songs Spotify hides, it asks
   you to do it in the Spotify window instead.
-- Spotify's home feed (Discover Weekly and so on) is not available from outside. Save those playlists to your library, or search for them.
+- Spotify often refuses to hand out your listening history. So "never listened to" means: not in your library or playlists, and not
+  played in Peegify. The first time, Peegify needs a few minutes to read all your playlists. That list stays on your PC.
+- Spotify does not tell other apps the quality it streams right now. The tag is worked out from the streaming quality you picked in
+  Spotify, whether the song exists in lossless, and what the device can play. On a slow connection the real quality can be lower.
 - Peegify does not block ads or unlock anything. It can do what your account can do.
 - When an album or playlist was started in Spotify itself, Spotify does not let Peegify change that list, only your own queue.
 
@@ -105,6 +111,7 @@ GitHub Actions builds the installer, tries it, and publishes the release. Every 
 | `src/host` | The window (C#, WebView2): runs the CLI and listens to the media session |
 | `src/ui` | Everything you see: plain HTML, CSS and JavaScript, no build step. Colors are at the top of `css/peegify.css` |
 | `src/ui/js/player.js` | Playback and the queue |
+| `src/ui/js/home.js` | The home screen and what counts as new to you |
 | `lib` | Microsoft's WebView2 files, unchanged (1.0.4443.33) |
 | `tools/make-icon.ps1` | Draws the icon |
 | `installer`, `.github/workflows/release.yml` | The installer and the release build |

@@ -15,7 +15,7 @@ const I = {
   device: '<path d="M7 3h10v18H7z"/><circle cx="12" cy="15" r="2.500"/><path d="M12 7.500h.01"/>', vol: '<path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500zM15.500 9a4 4 0 0 1 0 6M18 6.500a8 8 0 0 1 0 11"/>',
   search: '<circle cx="10.500" cy="10.500" r="6"/><path d="m15 15 5 5"/>', home: '<path d="M4 11 12 4l8 7v9h-5.500v-5.500h-5V20H4z"/>', more: '<path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3"/>',
   back: '<path d="m14.500 5-7 7 7 7"/>', fwd: '<path d="m9.500 5 7 7-7 7"/>', x: '<path d="m6 6 12 12M18 6 6 18"/>', plus: '<path d="M12 5v14M5 12h14"/>', min: '<path d="M5 12h14"/>', max: '<path d="M6 6h12v12H6z"/>',
-  dice: '<path d="M5 5h14v14H5z"/><path d="M9 9h.01M15 15h.01M12 12h.01M15 9h.01M9 15h.01" stroke-width="2.600"/>', mix: '<path d="M3 12c2.500-7 4.500-7 6 0s3.500 7 6 0 3.500-6 6-2"/>',
+  mix: '<path d="M3 12c2.500-7 4.500-7 6 0s3.500 7 6 0 3.500-6 6-2"/>',
   folder: '<path d="M3.500 6h6l2 2.500h9V19h-17z"/>', disc: '<circle cx="12" cy="12" r="8.500"/><circle cx="12" cy="12" r="2"/>', check: '<path d="m5 12.500 4.500 4.500L19 7.500"/>', trash: '<path d="M5 7h14M10 7V4.500h4V7M7 7l1 13h8l1-13"/>',
 };
 export const icon = (n, cls = '') => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true">${I[n] || ''}</svg>`;

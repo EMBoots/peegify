@@ -2,6 +2,7 @@
 import { cli, cliJson } from './bridge.js';
 import { detail, details, forget, image, inLibrary, kind, library, loadLibrary, meta, tracksOf } from './data.js';
 import { colorsOf } from './fx.js';
+import { fit, home } from './home.js';
 import { P, playList, playTrack } from './player.js';
 import { settings } from './store.js';
 import { $, h, icon, num, span, time, toast } from './ui.js';
@@ -38,12 +39,20 @@ export function closeTab(i = active) {
   if (i < active || active >= tabs.length) active--;
   render();
 }
+export function moveTab(from, to) {
+  const now = tabs[active];
+  tabs.splice(to, 0, ...tabs.splice(from, 1));
+  active = tabs.indexOf(now);
+  drawTabs();
+}
+export const shiftTab = d => { const to = active + d; if (tabs[to]) moveTab(active, to); };
 export const newTab = () => open('home', 'front');
 export const nextTab = d => pickTab((active + d + tabs.length) % tabs.length);
 
 const LIB = { playlist: 'Playlists', album: 'Albums', artist: 'Artists', show: 'Podcasts' };
 const titleOf = r => r.v === 'home' ? 'Home' : r.v === 'library' ? LIB[r.kind] : r.name || meta.get(r.uri)?.name || library.items.find(i => i.uri === r.uri)?.name || (kind(r.uri) === 'liked' ? 'Liked Songs' : '…');
 export function drawTabs() {
+  if ($('#tabs').classList.contains('moving')) return;          // you are holding one
   $('#tabs').innerHTML = tabs.map((t, i) => {
     const r = route(t), m = meta.get(r.uri);
     const pic = r.v === 'home' ? icon('home') : r.v === 'library' ? icon('disc') : cover(m?.image, 64, kind(r.uri) === 'artist' ? 'round' : '');
@@ -69,7 +78,7 @@ export async function render() {
   } catch (e) {
     if (mine === shown) el.innerHTML = `<div class="sorry"><h2>That did not load</h2><p>${h(e.message)}</p><button class="btn" data-act="reload">Try again</button></div>`;
   }
-  if (mine === shown) { drawTabs(); el.scrollTop = r.top || 0; fade(); slice(); }
+  if (mine === shown) { drawTabs(); el.scrollTop = r.top || 0; fade(); slice(); if (r.v === 'home') fit(); }
 }
 export const fade = () => view().style.setProperty('--fade', Math.max(0, 1 - view().scrollTop / 420).toFixed(2));
 export const currentUri = () => route().uri || '';
@@ -87,51 +96,6 @@ const shelf = (title, items, more = '') => items.length ? `<section class="shelf
 // ------------------------------------------------------------ home
 const likedUri = () => settings.user ? `spotify:user:${settings.user.username}:collection` : '';
 export const liked = () => ({ uri: likedUri(), name: 'Liked Songs' });
-function daily(items, n, salt) {       // the same pick all day, a new one tomorrow
-  let s = Math.floor((Date.now() - new Date().getTimezoneOffset() * 6e4) / 864e5) * 7919 + salt;
-  const rnd = () => ((s = Math.imul(s ^ (s >>> 15), 2246822519) + 1 >>> 0) / 4294967296), a = [...items];
-  for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
-  return a.slice(0, n);
-}
-function hello() {
-  const d = new Date(), t = d.getHours();
-  if (d.getMonth() === 11 && d.getDate() === 25) return 'Merry Christmas';
-  if (d.getMonth() === 0 && d.getDate() === 1) return 'Happy New Year';
-  return t < 5 ? 'Still up' : t < 12 ? 'Morning' : t < 18 ? 'Afternoon' : 'Evening';
-}
-function home(el) {
-  const of = t => library.items.filter(i => i.type === t);
-  const recent = settings.recent.filter(r => r.uri !== likedUri()), rest = library.items.filter(i => i.type === 'playlist' && !recent.some(r => r.uri === i.uri));
-  const jump = [...recent, ...rest].slice(0, 8);
-  el.innerHTML = `<div class="hero"><h1>${hello()}${settings.user ? `, <em>${h(settings.user.display_name)}</em>` : ''}</h1>
-      <div class="hero-row">
-        <button class="big a" data-act="shuffleliked">${icon('heart')}<span><b>Shuffle Liked Songs</b><small>A real shuffle, not Spotify's</small></span></button>
-        <button class="big b" data-act="mixliked">${icon('mix')}<span><b>Smooth ride</b><small>Liked Songs, matched by tempo and key</small></span></button>
-        <button class="big c" data-act="dice">${icon('dice')}<span><b>Roll the dice</b><small>Something from your library</small></span></button>
-      </div><div id="dice"></div></div>
-    ${library.ready ? '' : '<div class="wait"><i></i><i></i><i></i></div>'}
-    ${shelf('Jump back in', jump)}
-    ${shelf('Dust these off', daily(of('album'), 8, 1))}
-    ${shelf('Your artists', daily(of('artist'), 8, 2))}
-    ${shelf('Playlists you may have forgotten', daily(of('playlist').slice(20), 8, 3))}`;
-}
-let rolling = false;
-export function roll() {
-  const pool = library.items.filter(i => ['album', 'playlist'].includes(i.type) && meta.get(i.uri)?.image), box = $('#dice');
-  if (!pool.length || !box || rolling) return;
-  rolling = true;
-  const pick = () => pool[Math.floor(Math.random() * pool.length)];
-  let n = 0, wait = 60;
-  (function step() {
-    if (!box.isConnected) { rolling = false; return; }
-    const i = pick(), m = meta.get(i.uri), done = ++n > 13;
-    box.innerHTML = `<div class="rolled ${done ? 'landed' : ''}">${cover(m.image, 300)}<div><small>${done ? 'You rolled' : 'Rolling…'}</small><b>${h(i.name)}</b><small>${h(i.type === 'album' ? m.artists.map(a => a.name).join(', ') : m.desc || 'Playlist')}</small>
-      ${done ? `<p><button class="btn go" data-act="playuri" data-uri="${h(i.uri)}" data-name="${h(i.name)}">${icon('play')}Play it</button><button class="btn" data-act="open" data-uri="${h(i.uri)}">Open</button><button class="btn" data-act="dice">Roll again</button></p>` : ''}</div></div>`;
-    if (done) { rolling = false; return; }
-    setTimeout(step, wait *= 1.180);
-  })();
-}
-
 function grid(el, k) {
   const items = library.items.filter(i => i.type === k);
   el.innerHTML = `<section class="shelf"><h1>${LIB[k]} <small>${items.length}</small></h1><div class="cards">${items.map(card).join('')}</div></section>`;
@@ -276,7 +240,6 @@ export async function playSmooth(uris, ctx) {
   await details(uris);
   playList(smooth(uris), 0, { uri: ctx.uri, name: ctx.name + ', smooth', plain: ctx.name }, { shuffle: false });
 }
-export async function likedUris() { return (await tracksOf(likedUri())).tracks.map(t => t.uri); }
 
 // ------------------------------------------------------------ list actions
 export const ctx = () => ({ uri: list.uri, name: list.name });

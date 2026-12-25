@@ -43,6 +43,10 @@ namespace Peegify
             Is("hash", Updates.HashFor("b" + hash.Substring(1) + "  other.exe\n" + hash + "  Peegify-1.2.3-setup.exe\n", "Peegify-1.2.3-setup.exe"), hash);
             Is("no hash", Updates.HashFor(hash + "  other.exe\n", "Peegify-1.2.3-setup.exe"), null);
 
+            Is("quality lossless", Cli.QualityIn("a=1\r\naudio.play_bitrate_enumeration=4\r\naudio.play_bitrate_non_metered_enumeration=5\r\n"), 5);
+            Is("quality, older settings", Cli.QualityIn("audio.play_bitrate_enumeration=3\n"), 3);
+            Is("quality never changed", Cli.QualityIn("audio.sync_bitrate_enumeration=5\n"), 0);
+            Is("quality unknown", Cli.QualityIn(""), -1);
             Is("plain argument", Cli.Quote("abc"), "abc");
             Is("spaces", Cli.Quote("a b"), "\"a b\"");
             Is("quotes", Cli.Quote("say \"hi\""), "\"say \\\"hi\\\"\"");

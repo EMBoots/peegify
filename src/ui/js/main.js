@@ -2,13 +2,15 @@
 import { call, cli, cliJson, on } from './bridge.js';
 import { detail, image, kind, library, loadLibrary, meta, openCache, tracksOf } from './data.js';
 import { moving, wave, xmas, season } from './fx.js';
+import * as home from './home.js';
 import * as lyrics from './lyrics.js';
 import { drawDrawer, drawer, queueAct, repaint, stage, startPanels, startQueueDrag } from './panels.js';
-import { cycleRepeat, enqueue, loadDevices, moveTo, next, P, playList, playNext, playUri, position, previous, seek, setLiked, setShuffle, setVolume, startPlayer, toggle } from './player.js';
+import { cycleRepeat, enqueue, loadDevices, moveTo, next, P, playNext, playUri, position, previous, seek, setLiked, setShuffle, setVolume, startPlayer, toggle } from './player.js';
 import { layout, startResize } from './resize.js';
 import { addTo, drawItems, drawSide, folder, myPlaylists, owned, startDrops } from './side.js';
 import * as spot from './spotlight.js';
 import { save, settings } from './store.js';
+import { startTabDrag } from './tabs.js';
 import { checkNow, startUpdates, updateClick, updates } from './updates.js';
 import { $, $$, closeMenu, h, icon, menu, toast } from './ui.js';
 import * as V from './views.js';
@@ -73,7 +75,7 @@ async function devicesMenu(el) {
 }
 function help() {
   const k = [['Space', 'Search'], ['K  or  Ctrl Space', 'Play or pause'], ['Ctrl → / ←', 'Next / previous song'], ['Ctrl ↑ / ↓', 'Volume'], ['→ / ←', 'Skip 5 seconds'], ['F', 'Stage'], ['Q', 'Queue'], ['L', 'Lyrics'], ['M', 'Mini player'], ['S', 'Shuffle'],
-    ['Ctrl T / Ctrl W', 'New tab / close tab'], ['Ctrl Tab', 'Next tab'], ['Alt ← / →', 'Back / forward'], ['Middle click', 'Open in a new tab']];
+    ['Ctrl T / Ctrl W', 'New tab / close tab'], ['Ctrl Tab', 'Next tab'], ['Ctrl Shift PgUp / PgDn', 'Move the tab'], ['Alt ← / →', 'Back / forward'], ['Middle click', 'Open in a new tab']];
   const el = $('#spot');
   el.hidden = false; el.onpointerdown = e => { if (e.target === el) spot.hide(); };
   el.innerHTML = `<div class="spot help" role="dialog" aria-label="Keyboard shortcuts"><h2>Keyboard shortcuts</h2>${k.map(([a, b]) => `<div><kbd>${h(a)}</kbd><span>${h(b)}</span></div>`).join('')}</div>`;
@@ -99,9 +101,7 @@ const acts = {
     ]);
   },
   playuri: el => playUri(el.dataset.uri, el.dataset.name).catch(bad),
-  shuffleliked: () => V.likedUris().then(u => playList(u, -1, V.liked(), { shuffle: true })).catch(bad),
-  mixliked: () => V.likedUris().then(u => V.playSmooth(u, V.liked())).catch(bad),
-  dice: V.roll,
+  showall: home.showAll, playfresh: el => home.playFresh(+el.dataset.i), others: home.others, knowit: home.knowIt,
   toggle, next, prev: previous, shuffletoggle: () => setShuffle(!P.shuffle), repeat: cycleRepeat,
   like: () => P.uri && setLiked(P.uri, !P.liked, P.name),
   drawer: el => drawer(el.dataset.d), stage: () => stage(), mini: () => call('win.mini', !document.body.classList.contains('mini')),
@@ -162,6 +162,7 @@ addEventListener('keydown', e => {
   if (c && k === 't') return did(V.newTab);
   if (c && k === 'w') return did(() => V.closeTab());
   if (c && k === 'tab') return did(() => V.nextTab(e.shiftKey ? -1 : 1));
+  if (c && e.shiftKey && (k === 'pageup' || k === 'pagedown')) return did(() => V.shiftTab(k === 'pageup' ? -1 : 1));
   if (c && k === 'f') return did(() => ($('#find') || $('#sidefind')).focus());
   if (e.altKey && k === 'arrowleft') return did(() => V.go(-1));
   if (e.altKey && k === 'arrowright') return did(() => V.go(1));
@@ -208,7 +209,7 @@ async function start() {
   $('#sidefind').addEventListener('input', drawItems);
   $('#view').addEventListener('scroll', () => { V.slice(); V.fade(); }, { passive: true });
   $('#tabs').addEventListener('wheel', e => { $('#tabs').scrollLeft += e.deltaY; }, { passive: true });
-  new ResizeObserver(() => V.slice(true)).observe($('#view'));
+  new ResizeObserver(() => { V.slice(true); home.fit(); }).observe($('#view'));
   $('#edge').addEventListener('mousedown', e => { if (!e.button) call('win.resize', e.clientX < 12 ? 'left' : e.clientX > innerWidth - 12 ? 'right' : 'top'); });
   on('window', windowState); windowState(await call('win.state'));
   document.addEventListener('route', drawItems);
@@ -226,7 +227,7 @@ async function start() {
   }
   settings.user = await cliJson('me').then(u => ({ username: u.username, display_name: u.display_name || u.username })).catch(() => settings.user);
   save({});
-  startResize(); startPanels(); startDrops(); startQueueDrag(); drawSide(); V.render();
+  startResize(); startPanels(); startDrops(); startQueueDrag(); startTabDrag(); drawSide(); V.render();
   $('#splash').classList.add('done'); setTimeout(() => $('#splash').remove(), 700);
   await startPlayer();
   detail(V.liked().uri).then(drawItems);

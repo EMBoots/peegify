@@ -8,7 +8,7 @@ import { detail, details, kind, meta, tracksOf } from './data.js';
 import { save, settings } from './store.js';
 import { toast } from './ui.js';
 
-export const P = { uri: '', name: '', artist: '', playing: false, duration: 0, shuffle: false, repeat: 'off', volume: 50, devices: [], next: [], context: null, liked: false, live: false, ready: false };
+export const P = { uri: '', name: '', artist: '', playing: false, duration: 0, shuffle: false, repeat: 'off', volume: 50, setting: -1, devices: [], next: [], context: null, liked: false, live: false, ready: false };
 export const flow = { on: false, list: [], natural: [], idx: 0, fed: 0, ctx: null, shuffle: false, seen: false, since: 0, gen: 0 };
 let fromQueue = '';                  // the current song, if it came out of the queue
 let changing = 0;                    // a new list is starting and the queue still holds the old one
@@ -269,7 +269,8 @@ export async function setVolume(v) {
   catch (e) { toast(e.message, 'bad'); } finally { sending = false; }
 }
 export async function loadDevices() {
-  const r = await cliJson('devices', 'list');
+  const [r, setting] = await Promise.all([cliJson('devices', 'list'), call('spotify.quality', settings.user?.username || '')]);
+  P.setting = setting;
   P.devices = r.devices || [];
   const d = P.devices.find(x => x.is_active) || P.devices.find(x => x.is_self);
   if (d && !sending) P.volume = d.volume;

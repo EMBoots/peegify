@@ -22,7 +22,7 @@ namespace Peegify
         // the page can only run these; anything else is refused
         private static readonly HashSet<string> Allowed = new HashSet<string> {
             "play", "pause", "resume", "next", "previous", "seek", "shuffle", "repeat", "volume", "now-playing",
-            "devices", "queue", "search", "lookup", "library", "playlist", "folder", "me", "status", "version", "open"
+            "devices", "queue", "search", "lookup", "library", "playlist", "folder", "history", "me", "status", "version", "open"
         };
         // measured on CLI 1.3.14: with 5 at once, about one playlist read in six never returns; with 3, none
         private static readonly SemaphoreSlim Slots = new SemaphoreSlim(3);
@@ -51,6 +51,34 @@ namespace Peegify
             using (Process.Start(info)) { }
         }
 
+        // The streaming quality you picked in Spotify, from its settings file (only read): 0 automatic, 1 low, 2 normal, 3 high,
+        // 4 very high, 5 lossless, 6 and up better lossless. -1 when it is not there.
+        public static int Quality(string user)
+        {
+            try
+            {
+                string file = null;
+                foreach (string dir in Directory.GetDirectories(Path.Combine(Folder, "Users")))
+                    if (string.Equals(Path.GetFileName(dir), user + "-user", StringComparison.OrdinalIgnoreCase)) file = Path.Combine(dir, "prefs");
+                if (file == null || !File.Exists(file)) return -1;
+                using (FileStream s = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                using (StreamReader r = new StreamReader(s)) return QualityIn(r.ReadToEnd());
+            }
+            catch (IOException) { return -1; }
+            catch (UnauthorizedAccessException) { return -1; }
+        }
+
+        internal static int QualityIn(string prefs)
+        {
+            foreach (string key in new[] { "audio.play_bitrate_non_metered_enumeration=", "audio.play_bitrate_enumeration=" })
+                foreach (string line in prefs.Split('\n'))
+                {
+                    int n;
+                    if (line.StartsWith(key, StringComparison.Ordinal) && int.TryParse(line.Substring(key.Length).Trim(), out n)) return n;
+                }
+            return prefs.Length > 0 ? 0 : -1;      // Spotify only writes it down once you change it
+        }
+
         public static async Task<CliResult> Run(IList<string> args)
         {
             if (args.Count == 0 || !Allowed.Contains(args[0])) throw new InvalidOperationException("Command not allowed");
@@ -74,7 +102,7 @@ namespace Peegify
             string sub = args.Count > 1 ? args[1] : "";
             switch (args[0])
             {
-                case "search": case "lookup": case "now-playing": case "me": case "status": case "version": return true;
+                case "search": case "lookup": case "now-playing": case "history": case "me": case "status": case "version": return true;
                 case "devices": case "queue": case "folder": return sub == "list";
                 case "library": return sub == "list" || sub == "contains";
                 case "playlist": return sub == "get";
