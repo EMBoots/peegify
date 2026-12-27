@@ -60,7 +60,8 @@ If you close Peegify instead, the update is installed the next time you start it
 - **Never listened to before**: the button at the top right of the home screen unfolds a dashboard with songs, artists and albums that
   are in none of your likes, playlists, albums or followed artists. Search for an artist, or pick one of your playlists, to get music
   like that. Filter by tempo, year, popularity and mood, then play it or save it as a playlist. Know an artist already? Click the x on
-  the cover. **Find music like this** is also in the right-click menu of artists and playlists.
+  the cover. **Find music like this** is also in the right-click menu of artists and playlists. Saved it all? Then it looks further out
+  and comes back with the next set. **Niche** and **Ultra niche** (under 100K and 20K plays) dig through the songs of small artists.
 - **Save as playlist** with your own name, description and picture, private unless you say otherwise.
 - **Delete playlists and folders** from the right-click menu, or the ⋯ button of a playlist. A playlist can be brought back with Undo.
 - **Profiles**: click the name of whoever made a playlist to see their playlists. Spotify does not hand Peegify the complete list, so a

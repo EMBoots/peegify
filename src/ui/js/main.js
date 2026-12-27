@@ -114,7 +114,7 @@ const acts = {
   },
   playuri: el => playUri(el.dataset.uri, el.dataset.name).catch(bad),
   showall: home.showAll,
-  discover: disco.show, discoclose: disco.hide, dmode: el => disco.setMode(el.dataset.m), dtoggle: el => disco.toggleFilter(el.dataset.k), dfilter: disco.pickFilter, dmore: disco.more, dclear: disco.clearSeed,
+  discover: disco.show, discoclose: disco.hide, dmode: el => disco.setMode(el.dataset.m), dtoggle: el => disco.toggleFilter(el.dataset.k), dfilter: disco.pickFilter, dmore: disco.more, dfurther: disco.further, dclear: disco.clearSeed,
   dseed: el => disco.pickSeed(el.dataset.uri, el.dataset.name), dplay: el => disco.play(+el.dataset.i), dsave: () => disco.saveList(), knowit: disco.knowIt,
   toggle, next, prev: previous, shuffletoggle: () => setShuffle(!P.shuffle), repeat: cycleRepeat,
   like: () => P.uri && setLiked(P.uri, !P.liked, P.name),

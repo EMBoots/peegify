@@ -6,23 +6,26 @@ import { moving } from './fx.js';
 import { newPlaylist } from './newlist.js';
 import { playList } from './player.js';
 import { settings } from './store.js';
-import { busy, daily, found, isNew, know, learn, learnt, load, look, onTaste, progress, similar } from './taste.js';
+import { around, busy, daily, found, isNew, keepExtra, keepFound, know, learn, learnt, load, look, onTaste, progress, similar } from './taste.js';
 import { $, $$, h, icon, menu, num, toast } from './ui.js';
 import { cover, go, liked, open } from './views.js';
 
 const FILTERS = {
   tempo: ['Tempo', [['Any tempo'], ['Slow, under 90 BPM', m => m.bpm && m.bpm < 90], ['Medium, 90 to 125 BPM', m => m.bpm >= 90 && m.bpm <= 125], ['Fast, over 125 BPM', m => m.bpm > 125]]],
   age: ['Released', [['Any year'], ['The last two years', m => +m.date.slice(0, 4) >= new Date().getFullYear() - 1], ...[2020, 2010, 2000, 1990, 1980].map(y => [y + 's', m => Math.floor(+m.date.slice(0, 4) / 10) * 10 === y]), ['Before 1980', m => +m.date.slice(0, 4) > 0 && +m.date.slice(0, 4) < 1980]]],
-  size: ['Popularity', [['Any popularity'], ['Hidden gems, under 1M plays', m => m.plays && m.plays < 1e6], ['Known, 1M to 50M plays', m => m.plays >= 1e6 && m.plays <= 5e7], ['Hits, over 50M plays', m => m.plays > 5e7]]],
+  size: ['Popularity', [['Any popularity'], ['Ultra niche, under 20K plays', m => m.plays < 2e4, 2e4], ['Niche, under 100K plays', m => m.plays < 1e5, 1e5], ['Hidden gems, under 1M plays', m => m.plays < 1e6], ['Known, 1M to 50M plays', m => m.plays >= 1e6 && m.plays <= 5e7], ['Hits, over 50M plays', m => m.plays > 5e7]]],
+  // Spotify gives no number for songs with less than 1,000 plays
   key: ['Mood', [['Any mood'], ['Brighter, major keys', m => m.camelot.endsWith('B')], ['Darker, minor keys', m => m.camelot.endsWith('A')]]],
 };
 const MODES = { songs: 'Songs', artists: 'Artists', albums: 'Albums' }, PAGE = 48;
-const S = { seed: null, songs: [], state: '', error: '', mode: 'songs', fresh: true, clean: false, tempo: 0, age: 0, size: 0, key: 0, count: PAGE, run: 0 };
+const S = { seed: null, songs: [], state: '', error: '', mode: 'songs', fresh: true, clean: false, tempo: 0, age: 0, size: 0, key: 0, count: PAGE, run: 0, x: null, day: 0, want: PAGE, tired: false };
 const here = () => $('#view').classList.contains('v-discover');
+const WAIT = '<div class="wait"><i></i><i></i><i></i></div>';
 let shown = [];
 
 // ------------------------------------------------------------ what to show
-function pool() { return S.seed ? S.songs : daily(found.songs, Infinity, 6); }
+const niche = () => FILTERS.size[1][S.size][2] || 0;
+function pool() { return S.seed ? S.songs : [...daily(found.songs, Infinity, 6), ...found.extra]; }
 function filtered() {
   const on = Object.keys(FILTERS).filter(k => S[k]);
   return pool().filter(s => {
@@ -31,7 +34,7 @@ function filtered() {
   });
 }
 function results() {
-  const songs = filtered(), per = new Map(), most = S.seed ? 2 : 1;
+  const songs = filtered(), per = new Map(), most = S.seed || niche() ? 2 : 1;
   if (S.mode === 'songs') {
     const once = new Set(), second = [];  // one version of a song is enough, and an artist's second song comes after everyone's first
     return songs.filter(s => {
@@ -55,6 +58,21 @@ function results() {
   return S.seed ? all.sort((a, b) => b.score - a.score) : all;
 }
 
+// When little is left, because you saved it all or picked narrow filters, it goes looking further out. S.tired: it just tried.
+const page = () => S.mode === 'songs' ? PAGE : PAGE / 2;
+async function refill() {
+  if (S.seed ? !S.x : !found.songs.length) return;
+  if (!S.seed && (!S.x || S.day !== found.day)) { S.x = around(); S.day = found.day; }
+  const x = S.x, run = S.run, seed = S.seed, still = () => run === S.run && x === S.x && here();
+  if (x.digging) return;
+  const work = x.dig({ still, enough: () => results().length >= S.want, niche, onSome: all => { if (seed) S.songs = all; else keepExtra(all); draw(); } });
+  draw();
+  try { await work; } catch (e) { if (still()) toast(e.message, 'bad'); }
+  if (!seed) keepFound();
+  if (still()) { S.tired = true; draw(); }
+}
+const again = () => { if (S.x?.digging) S.x.rounds = 8; S.count = S.want = page(); S.tired = false; draw(); };
+
 // ------------------------------------------------------------ drawing
 const small = (...x) => x.filter(Boolean).map(h).join(' · ');
 function songCard(s, i) {
@@ -69,14 +87,14 @@ function thingCard(x) {
     <div class="art">${cover(m?.image, 300, artist ? 'round' : '')}${artist ? `<button class="pop" data-act="dseed" data-uri="${h(x.uri)}" data-name="${h(x.name)}" title="Music like ${h(x.name)}" aria-label="Music like ${h(x.name)}">${icon('compass')}</button>` : `<button class="pop" data-act="playuri" data-uri="${h(x.uri)}" data-name="${h(x.name)}" aria-label="Play ${h(x.name)}">${icon('play')}</button>`}</div>
     <b>${h(x.name)}</b><small>${artist ? (m?.listeners ? num(m.listeners) + ' monthly listeners' : 'Artist') : small(x.by, (m?.date || x.date || '').slice(0, 4))}</small><small class="why">${h(x.why || '')}</small></div>`;
 }
-let asked = '';
+let asked = '', checked = '';
 function draw() {
   if (!here() || document.body.classList.contains('dragging')) return;
   const all = results(), part = shown = all.slice(0, S.count), seed = S.seed;
   $('#dtitle').textContent = seed ? 'Like ' + seed.name : 'Never listened to before';
-  const wait = !learnt() && S.fresh, loading = seed ? S.state === 'busy' : busy() && !found.songs.length, what = MODES[S.mode].toLowerCase();
-  $('#dsub').textContent = seed ? (S.state === 'busy' ? 'Listening around…' : `${all.length} ${what}${S.fresh ? ' that are not in your likes, playlists or library' : ''}`)
-    : wait ? '' : `${all.length} ${what} picked today from your Spotify mixes and the radios of your artists`;
+  const wait = !learnt() && S.fresh, dig = !!S.x?.digging, loading = seed ? S.state === 'busy' : busy() && !found.songs.length, what = MODES[S.mode].toLowerCase();
+  $('#dsub').textContent = seed ? (S.state === 'busy' ? 'Listening around…' : dig && !all.length ? 'Looking further out…' : `${all.length} ${what}${S.fresh ? ' that are not in your likes, playlists or library' : ''}`)
+    : wait ? '' : dig && !all.length ? 'Looking further out…' : `${all.length} ${what} picked today from your Spotify mixes and the radios of your artists`;
   const pill = $('#dseed'); pill.hidden = !seed;
   if (seed) pill.innerHTML = `${cover(meta.get(seed.uri)?.image, 64, kind(seed.uri) === 'artist' ? 'round' : '')}<b>${h(seed.name)}</b><button data-act="dclear" aria-label="Back to today's picks">${icon('x')}</button>`;
   $$('#dmodes button').forEach(b => b.classList.toggle('on', b.dataset.m === S.mode));
@@ -84,14 +102,16 @@ function draw() {
     + Object.entries(FILTERS).map(([k, [name, opts]]) => `<button class="pick ${S[k] ? 'on' : ''}" data-act="dfilter" data-k="${k}">${h(S[k] ? opts[S[k]][0].split(',')[0] : name)}${icon('fwd', 'down')}</button>`).join('')
     + `<button class="pick ${S.clean ? 'on' : ''}" data-act="dtoggle" data-k="clean" aria-pressed="${S.clean}">No explicit</button>`;
   $('#dtools').hidden = S.mode !== 'songs' || !part.length;
+  const further = S.x?.dry ? '<p class="note end">That is everything Spotify has around here.</p>' : '<button class="btn mid" data-act="dfurther">Find more</button>';
   const out = $('#dout'), html = S.error ? `<p class="note">${h(S.error)}</p>`
     : wait ? `<p class="note">Reading your playlists to find out what you already know. This takes a few minutes, once. Turn off “New to me” to look around already.</p><div class="bar"><i style="width:${progress()}%"></i></div>`
-      : part.length ? `<div class="cards">${part.map(S.mode === 'songs' ? songCard : thingCard).join('')}</div>${all.length > part.length ? '<button class="btn mid" data-act="dmore">Show more</button>' : ''}`
-        : loading ? '<div class="wait"><i></i><i></i><i></i></div>' : `<p class="note">Nothing fits. ${S.fresh || S.clean || Object.keys(FILTERS).some(k => S[k]) ? 'Try fewer filters.' : 'Try another artist or playlist.'}</p>`;
+      : part.length ? `<div class="cards">${part.map(S.mode === 'songs' ? songCard : thingCard).join('')}</div>${all.length > part.length ? '<button class="btn mid" data-act="dmore">Show more</button>' : dig ? WAIT : loading ? '' : further}`
+        : loading || dig ? WAIT : `<p class="note">Nothing fits yet. ${S.clean || Object.keys(FILTERS).some(k => S[k]) ? 'Look further, or try fewer filters.' : 'Look further, or try another artist or playlist.'}</p>${further}`;
   if (out.html !== html) { out.html = html; out.innerHTML = html; }
   // the filters need to know every song; pictures only what is on screen
   const need = [...pool().map(s => s.uri), ...part.map(x => x.uri), seed?.uri].filter(u => u && !meta.has(u)), key = need.length + need[0];
-  if (need.length && key !== asked) { asked = key; details(need).then(draw); }
+  if (need.length && key !== asked) { asked = key; details(need).then(() => { checked = key; draw(); }); }
+  if (!S.tired && !dig && !wait && !loading && !busy() && !S.error && all.length < S.want && (all.length < page() / 2 || S.want > page()) && (!need.length || key === checked)) refill();
 }
 onTaste(draw);
 
@@ -146,35 +166,37 @@ async function suggest() {
 export async function pickSeed(uri, name) {
   if (!here()) open('discover');
   const run = ++S.run, still = () => run === S.run;
-  Object.assign(S, { seed: { uri, name }, songs: [], state: 'busy', error: '', count: PAGE });
+  Object.assign(S, { seed: { uri, name }, songs: [], state: 'busy', error: '', count: page(), want: page(), x: null, tired: false });
   typed++;
   const q = $('#dq'); if (q) { q.value = ''; q.blur(); hits([]); }
   $('#view').scrollTop = 0; draw();
   try {
     const all = await similar(S.seed, still, some => { S.songs = some; draw(); });
     if (!still()) return;
-    if (all) S.songs = all;
+    if (all) { S.x = all; S.songs = all.result(); }
     if (!S.songs.length) S.error = `Spotify has nothing to go on for ${name}.`;
   } catch (e) { if (!still()) return; S.error = e.message; }
   S.state = ''; draw();
 }
-export function clearSeed() { S.run++; Object.assign(S, { seed: null, songs: [], state: '', error: '', count: PAGE }); draw(); }
+export function clearSeed() { S.run++; Object.assign(S, { seed: null, songs: [], state: '', error: '', x: null }); again(); }
 
 // ------------------------------------------------------------ buttons
-export const setMode = m => { S.mode = m; S.count = PAGE; draw(); };
-export const toggleFilter = k => { S[k] = !S[k]; S.count = PAGE; draw(); };
+export const setMode = m => { S.mode = m; again(); };
+export const toggleFilter = k => { S[k] = !S[k]; again(); };
 export function pickFilter(el) {
   const k = el.dataset.k, r = el.getBoundingClientRect();
-  menu(r.left, r.bottom + 6, FILTERS[k][1].map(([name], i) => ({ label: name, on: S[k] === i, run: () => { S[k] = i; S.count = PAGE; draw(); } })));
+  menu(r.left, r.bottom + 6, FILTERS[k][1].map(([name], i) => ({ label: name, on: S[k] === i, run: () => { S[k] = i; again(); } })));
 }
 export const more = () => { S.count += PAGE; draw(); };
+export const further = () => { S.want = results().length + page(); S.count = S.want; S.tired = false; draw(); };
 const label = () => S.seed ? 'Like ' + S.seed.name : 'Never listened to before';
 export const play = i => playList((S.mode === 'songs' ? results() : []).map(s => s.uri), i, { uri: '', name: label() }, { shuffle: false });
 export function saveList() {               // everything that fits the filters, like Play all, not only what is on screen
-  const uris = results().map(s => s.uri);
-  if (uris.length) newPlaylist(uris, S.seed ? label() : 'New to me, ' + new Date().toLocaleDateString(undefined, { month: 'short', day: 'numeric' }));
+  const songs = results();
+  // what you saved is not new anymore, so the next set can come
+  if (songs.length) newPlaylist(songs.map(s => s.uri), S.seed ? label() : 'New to me, ' + new Date().toLocaleDateString(undefined, { month: 'short', day: 'numeric' }), () => { know(...songs); again(); });
 }
-export function knowIt(el) { const s = shown[+el.closest('.card').dataset.i]; know(s); toast(`${s.artists[0]} will not come up again`); }
+export function knowIt(el) { const s = shown[+el.closest('.card').dataset.i]; S.tired = false; know(s); toast(`${s.artists[0]} will not come up again`); }
 
 // It unfolds from the button and folds back into it.
 let spot = null;

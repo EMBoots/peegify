@@ -29,9 +29,10 @@ export const of = t => library.items.filter(i => i.type === t);
 export const known = { songs: new Set(), artists: new Set(), lists: {} };
 let ready = null, learning = false, todo = [], done = 0;
 export const progress = () => Math.round(done / Math.max(1, todo.length) * 100);
-export const load = () => ready ||= Promise.all([recall('known'), recall('home')]).then(([k, d]) => {
+export const load = () => ready ||= Promise.all([recall('known'), recall('home'), recall('radios')]).then(([k, d, r]) => {
   if (k) { known.songs = new Set(k.songs); known.artists = new Set(k.artists); known.lists = k.lists; }
   if (d) Object.assign(found, d);
+  if (r) r.forEach(([key, v]) => { if (!kept.has(key)) kept.set(key, v); });
 });
 const keepKnown = () => store('known', { songs: [...known.songs], artists: [...known.artists], lists: known.lists });
 export const learnt = () => [liked().uri, ...mine()].every(u => known.lists[u]);
@@ -66,7 +67,7 @@ function heard(uri) {
   meta.get(uri)?.artists.forEach(a => known.artists.add(a.name.toLowerCase()));
   keepKnown();
 }
-export function know(song) { known.songs.add(song.uri); song.artists.forEach(a => known.artists.add(a.toLowerCase())); keepKnown(); draw(); }
+export function know(...songs) { for (const s of songs) { known.songs.add(s.uri); s.artists.forEach(a => known.artists.add(a.toLowerCase())); } keepKnown(); draw(); }
 
 // Half a minute counts as listened to. This also sees what you start in Spotify itself or on your phone, as long as Peegify is open.
 let timer = 0, timed = '';
@@ -87,7 +88,7 @@ async function played(uri) {
 }
 
 // ------------------------------------------------------------ what Spotify suggests
-export const found = { day: 0, at: 0, made: [], songs: [], albums: [], repeat: [] };
+export const found = { day: 0, at: 0, made: [], songs: [], extra: [], albums: [], repeat: [] };
 let looking = false;
 export const busy = () => looking;
 export const ORDER = ['Discover Weekly', 'Release Radar', 'daylist', 'On Repeat', 'Repeat Rewind'];
@@ -125,7 +126,7 @@ export async function look() {
       });
       const songs = new Map();
       await each(from, async f => { for (const t of (await tracksOf(f.uri, 100)).tracks) if (kind(t.uri) === 'track' && !songs.has(t.uri)) songs.set(t.uri, { uri: t.uri, name: t.name, artists: t.artists, why: f.why }); });
-      if (songs.size) found.songs = [...songs.values()];
+      if (songs.size) { found.songs = [...songs.values()]; found.extra = []; }
       draw();
       const albums = new Map();
       await each(likes, async a => {
@@ -154,9 +155,13 @@ export function isNew(song) {
 
 // ------------------------------------------------------------ music like something
 // Spotify makes a "radio" playlist for every artist. The more radios a song or artist turns up on, the closer it is.
-const radios = new Map();
+// They are kept for a week, so going past the ones you have already been through takes no time.
+const radios = new Map(), kept = new Map();
+const fresh = key => Date.now() - (kept.get(key)?.at || 0) < 7 * DAY;
+const keepRadios = () => store('radios', [...kept].filter(([key]) => fresh(key)).sort((a, b) => b[1].at - a[1].at).slice(0, 600));
 function radio(name, uri) {
   const key = uri || name.toLowerCase();
+  if (fresh(key)) return Promise.resolve(kept.get(key).t);
   if (!radios.has(key)) radios.set(key, (async () => {
     const all = (await cliJson('search', name + ' Radio', '--type', 'playlist', '--limit', 10)).playlists.filter(p => p.uri.startsWith('spotify:playlist:37i9dQZF1E4') && p.name.toLowerCase() === name.toLowerCase() + ' radio');
     let first = null;
@@ -169,7 +174,7 @@ function radio(name, uri) {
       if (own.some(u => meta.get(u)?.artists.some(a => a.uri === uri))) return t;
     }
     return uri && all.length > 1 ? [] : first || [];
-  })().catch(e => { radios.delete(key); throw e; }));
+  })().then(t => { t = t.map(({ uri, name, artists }) => ({ uri, name, artists })); kept.set(key, { at: Date.now(), t }); return t; }).finally(() => radios.delete(key)));
   return radios.get(key);
 }
 const middle = a => { a = a.filter(Boolean).sort((x, y) => x - y); return a.length ? a[a.length >> 1] : 0; };
@@ -183,49 +188,124 @@ function closeness(m, v) {             // 0 to 1: tempo, age, popularity and moo
   const near = (d, far) => Math.max(0, 1 - Math.abs(d) / far), tempo = m.bpm && v.bpm ? Math.max(...[.5, 1, 2].map(x => near(m.bpm * x - v.bpm, 40))) : .5;
   return .4 * tempo + .25 * (year(m) && v.year ? near(year(m) - v.year, 20) : .5) + .15 * (m.plays && v.plays ? near(Math.log10(m.plays / v.plays), 3) : .5) + .2 * (m.camelot ? (m.camelot.endsWith('A') ? v.minor : 1 - v.minor) : .5);
 }
-export async function similar(seed, still, onSome) {
-  const songs = new Map(), skip = new Set(), own = new Set(), artist = kind(seed.uri) === 'artist';
-  let vibe = null, from = [];
-  const add = (tracks, name, weight) => tracks.forEach((t, i) => {
+// Everything found around one starting point. It starts with the radios closest to it, and dig() goes on from artist to artist when
+// that is not enough, for example because you saved it all. own and skip are the songs and artists it started from; seeds are artists
+// of the starting point whose radio has not been read yet.
+function explorer({ own = new Set(), skip = new Set(), seeds = [], vibe = null } = {}) {
+  const songs = new Map(), asked = new Set(), searched = new Set();
+  const x = { songs, asked, digging: false, dry: false, rounds: 0 };
+  x.add = (tracks, name, weight, depth = 1) => tracks.forEach((t, i) => {
     if (kind(t.uri) !== 'track' || own.has(t.uri) || !t.artists.length || t.artists.some(a => skip.has(a.toLowerCase()))) return;
-    const s = songs.get(t.uri) || { uri: t.uri, name: t.name, artists: t.artists, near: [], points: 0 };
-    s.points += weight * (1 - i / 120); s.near.push(name); songs.set(t.uri, s);
+    const s = songs.get(t.uri) || { uri: t.uri, name: t.name, artists: t.artists, near: [], points: 0, depth };
+    s.points += weight * (1 - i / 120); s.depth = Math.min(s.depth, depth); if (name && !s.near.includes(name)) s.near.push(name); songs.set(t.uri, s);
   });
-  const result = () => {
+  x.result = () => {
     const by = new Map();              // an artist on many radios lifts all of their songs
     for (const s of songs.values()) { const k = s.artists[0].toLowerCase(), set = by.get(k) || new Set(); s.near.forEach(n => set.add(n)); by.set(k, set); }
-    const list = [...songs.values()].map(s => { const near = by.get(s.artists[0].toLowerCase()); return { ...s, score: (s.points + near.size) * (.5 + closeness(meta.get(s.uri), vibe)), why: 'Near ' + [...near].slice(0, 2).join(' and ') }; });
-    return list.sort((a, b) => b.score - a.score);
+    return [...songs.values()].map(s => { const near = by.get(s.artists[0].toLowerCase()); return { ...s, score: (s.points + near.size) * (.5 + (vibe ? closeness(meta.get(s.uri), vibe) : .5)), why: near.size ? 'Near ' + [...near].slice(0, 2).join(' and ') : s.why }; })
+      .sort((a, b) => b.score - a.score);
   };
+  const artists = () => {              // everyone found so far, the closest first
+    const all = new Map();
+    for (const s of x.result()) {
+      const low = s.artists[0].toLowerCase(), a = all.get(low);
+      if (a) a.depth = Math.min(a.depth, s.depth); else all.set(low, { low, name: s.artists[0], uri: meta.get(s.uri)?.artists[0]?.uri || '', depth: s.depth, song: s });
+    }
+    return [...all.values()];
+  };
+  // niche: the most plays a song may have, or 0. Radios rarely go that deep, but small artists have plenty of such songs.
+  x.dig = async ({ still, enough, niche, onSome }) => {
+    x.rounds = 8;                      // about half a minute at most, then you decide
+    if (x.digging) return;
+    x.digging = true;
+    try {
+      while (still() && !enough() && x.rounds > 0) {
+        const all = artists(), limit = niche(), size = a => meta.get(a.uri)?.listeners || Infinity;
+        let small = [], did = false;
+        if (limit) {
+          await details(all.map(a => a.uri));
+          small = all.filter(a => size(a) < Math.max(limit, 5e4));
+          const now = small.filter(a => !searched.has(a.low) && isNew(a.song)).slice(0, 9);
+          if (now.length) {
+            did = true;
+            const extra = [];
+            await each(now, async a => {
+              const r = (await cliJson('search', `artist:"${a.name.replace(/"/g, '')}"`, '--type', 'track', '--limit', 40)).tracks.filter(t => t.artists[0]?.toLowerCase() === a.low);
+              searched.add(a.low); extra.push([a, r]);
+            }, 3);
+            await details(extra.flatMap(([, r]) => r.map(t => t.uri)));
+            // no intros and skits; the name it is near to comes from the artist's other songs
+            for (const [a, r] of extra) x.add(r.filter(t => (meta.get(t.uri)?.dur || 0) > 60000), '', .5 ** a.depth, a.depth);
+            if (!still()) return;
+            onSome(x.result());
+            if (enough()) return;
+          }
+        }
+        const next = [...seeds.map(name => ({ low: name.toLowerCase(), name, depth: 0 })), ...all].filter(a => !asked.has(a.low));
+        const first = limit ? [...new Set([...next.filter(a => small.includes(a)).slice(0, 3), ...next])] : next;
+        const ready = first.slice(0, 30).filter(a => fresh(a.low)), now = ready.length ? ready : first.slice(0, 6);
+        if (!now.length && !did) { x.dry = true; return; }
+        let failed = 0;
+        now.forEach(a => asked.add(a.low));
+        await each(now, async a => { try { x.add(await radio(a.name), a.name, .5 ** a.depth, a.depth + 1); } catch { failed++; asked.delete(a.low); } }, 3);
+        if (now.length && failed === now.length) throw new Error('Spotify did not answer. Try again.');
+        await details([...songs.keys()]);
+        if (did || !ready.length) x.rounds--;            // radios it still knows from before cost nothing
+        if (still()) onSome(x.result());
+      }
+    } finally { x.digging = false; keepRadios(); }
+  };
+  return x;
+}
+// today's suggestions as a starting point
+export function around() {
+  const x = explorer(), base = daily(found.songs, Infinity, 6);
+  base.forEach((s, i) => x.songs.set(s.uri, { ...s, near: [], points: 1 - i / base.length, depth: 1 }));
+  for (const s of found.extra) if (!x.songs.has(s.uri)) x.songs.set(s.uri, s);
+  return x;
+}
+export function keepExtra(all) {
+  const base = new Set(found.songs.map(s => s.uri));
+  found.extra = all.filter(s => !base.has(s.uri));
+}
+export const keepFound = () => store('home', { ...found });
+
+export async function similar(seed, still, onSome) {
+  await load();
+  const skip = new Set(), own = new Set(), artist = kind(seed.uri) === 'artist';
+  let x, from = [];
   if (artist) {
     skip.add(seed.name.toLowerCase());
     const t = await radio(seed.name, seed.uri);
     await details(t.map(x => x.uri));
     const mine = t.filter(x => x.artists.some(a => a.toLowerCase() === seed.name.toLowerCase()));
-    vibe = vibeOf((mine.length > 2 ? mine : t).map(x => x.uri));
-    add(t, seed.name, 3);
+    x = explorer({ skip, vibe: vibeOf((mine.length > 2 ? mine : t).map(x => x.uri)) });
+    x.add(t, seed.name, 3);
     from = [...new Set(t.map(x => x.artists[0]))].filter(a => a && a.toLowerCase() !== seed.name.toLowerCase()).slice(0, 9).map(name => ({ name, weight: 1 }));
   } else {
     const t = (await tracksOf(seed.uri)).tracks.filter(x => kind(x.uri) === 'track'), count = new Map();
     t.forEach(x => { own.add(x.uri); x.artists.forEach(a => skip.add(a.toLowerCase())); if (x.artists[0]) count.set(x.artists[0], (count.get(x.artists[0]) || 0) + 1); });
     const some = daily(t.map(x => x.uri), 300, 11);
-    await details(some); vibe = vibeOf(some);
+    await details(some);
     const most = [...count].sort((a, b) => b[1] - a[1]);
+    x = explorer({ own, skip, vibe: vibeOf(some), seeds: most.map(m => m[0]) });
     from = [...most.slice(0, 7), ...daily(most.slice(7), 5, 12)].map(([name, n]) => ({ name, weight: 1 + Math.log2(n) / 2 }));
   }
   if (!still()) return null;
-  if (songs.size) onSome(result());
+  if (x.songs.size) onSome(x.result());
   let n = 0, failed = 0;
   await each(from, async f => {
     if (!still()) return;
     try {
       const t = await radio(f.name);
-      add(t, f.name, f.weight * (artist && t.some(x => x.artists.some(a => skip.has(a.toLowerCase()))) ? 2 : 1));
+      x.asked.add(f.name.toLowerCase());
+      x.add(t, f.name, f.weight * (artist && t.some(x => x.artists.some(a => skip.has(a.toLowerCase()))) ? 2 : 1));
     } catch { failed++; }
-    if (still() && ++n % 3 === 0 && songs.size) onSome(result());
+    if (still() && ++n % 3 === 0 && x.songs.size) onSome(x.result());
   }, 3);                               // you are waiting for this one
+  keepRadios();
   // tempo, year and popularity come last: a hundred songs at a time is much faster than one radio at a time
-  if (still()) await details([...songs.keys()], () => { if (still()) onSome(result()); });
-  if (!songs.size && failed) throw new Error('Spotify did not answer. Try again.');
-  return still() ? result() : null;
+  if (still()) await details([...x.songs.keys()], () => { if (still()) onSome(x.result()); });
+  if (!x.songs.size && failed) throw new Error('Spotify did not answer. Try again.');
+  return still() ? x : null;
 }

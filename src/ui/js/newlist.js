@@ -9,7 +9,7 @@ const today = () => new Date().toLocaleDateString(undefined, { month: 'short', d
 const count = n => `${n} ${n === 1 ? 'song' : 'songs'}`;
 let last = 0;
 
-export function newPlaylist(uris = [], name = 'New playlist ' + today()) {
+export function newPlaylist(uris = [], name = 'New playlist ' + today(), saved) {
   const mine = ++last, art = [...new Set(uris.map(u => meta.get(u)?.image).filter(Boolean))], four = art.length > 3;
   // made: the playlist once Spotify has it, added: how many songs are in. Trying again after an error goes on from there.
   let picture = '', busy = false, made = '', added = 0;
@@ -53,6 +53,7 @@ export function newPlaylist(uris = [], name = 'New playlist ' + today()) {
       if (here()) hide();
       toast(uris.length ? `Saved ${count(uris.length)} to “${called}”` : `Created “${called}”`, '', uris.length ? { label: 'Open', run: () => open(made) } : null);
       if (!uris.length) open(made);
+      saved?.();
       await loadLibrary().then(() => document.dispatchEvent(new Event('library')), () => {});
     } catch (err) {
       const text = made && added < uris.length ? `“${called}” was made, but not all songs are in it yet: ${err.message}` : err.message;

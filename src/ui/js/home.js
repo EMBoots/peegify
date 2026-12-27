@@ -22,7 +22,7 @@ function door() {
   let sub = 'Find music by artist or playlist', pics = [];
   if (!learnt()) sub = `Reading your playlists, ${progress()}%`;
   else if (found.songs.length) {
-    const seen = new Set(), fresh = daily(found.songs, Infinity, 6).filter(s => isNew(s) && !seen.has(s.artists[0]) && seen.add(s.artists[0]));
+    const seen = new Set(), fresh = [...daily(found.songs, Infinity, 6), ...found.extra].filter(s => isNew(s) && !seen.has(s.artists[0]) && seen.add(s.artists[0]));
     if (fresh.length) sub = `${fresh.length} artists to find out about`;
     pics = fresh.slice(0, 3).map(s => s.uri); want(pics);
   } else if (busy()) sub = 'Looking for new music…';
