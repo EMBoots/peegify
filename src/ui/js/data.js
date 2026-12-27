@@ -80,6 +80,7 @@ export const detail = async uri => { await details([uri]); return meta.get(uri) 
 export const forget = uri => { meta.delete(uri); unknown.delete(uri); if (db) db.transaction('meta', 'readwrite').objectStore('meta').delete(uri); };
 
 // ------------------------------------------------------------ lists and library
+export const isUser = uri => /^spotify:user:[^:]+$/.test(uri || '');
 export const kind = uri => /:collection$/.test(uri) ? 'liked' : (uri || '').split(':')[1] || '';
 export async function tracksOf(uri, limit = 10000) {
   const r = await cliJson('playlist', 'get', uri, '--limit', limit);
@@ -94,8 +95,11 @@ export const library = { items: [], tree: [], ready: false };
 export async function loadLibrary() {
   const [list, tree] = await Promise.all([cliJson('library', 'list', '--limit', 5000), cliJson('folder', 'list', '--recursive')]);
   // playlists their owner deleted stay in the library without a name; there is nothing left to show
-  library.items = (list.items || []).filter(i => i.type !== 'folder' && i.name);
   library.tree = (tree.items || []).filter(i => i.name);
+  library.items = (list.items || []).filter(i => i.type !== 'folder' && i.name);
+  // the list leaves out what is inside a folder
+  const listed = new Set(library.items.map(i => i.uri));
+  library.items.push(...library.tree.filter(i => i.type === 'playlist' && !listed.has(i.uri)).map(i => ({ uri: i.uri, name: i.name, type: i.type, artists: [] })));
   library.ready = true;
   await details(library.items.map(i => i.uri));
 }

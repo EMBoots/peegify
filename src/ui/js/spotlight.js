@@ -17,6 +17,13 @@ export function box(html) {
   if (el.hidden) back = document.activeElement;
   el.hidden = false; el.onpointerdown = null; el.innerHTML = html;
 }
+export function confirm(title, text, label, run) {
+  box(`<form class="spot make" role="alertdialog" aria-label="${h(title)}"><h2>${h(title)}</h2><p>${h(text)}</p>
+    <footer><span></span><button type="button" class="btn">Cancel</button><button class="btn bad">${h(label)}</button></footer></form>`);
+  const el = $('#spot');
+  $('.btn', el).onclick = hide; $('.btn', el).focus();
+  $('form', el).onsubmit = e => { e.preventDefault(); hide(); run(); };
+}
 export function show(text) {
   const el = $('#spot');
   if (!$('#q')) {                                         // closed, or showing the list of shortcuts

@@ -22,7 +22,7 @@ namespace Peegify
         // the page can only run these; anything else is refused
         private static readonly HashSet<string> Allowed = new HashSet<string> {
             "play", "pause", "resume", "next", "previous", "seek", "shuffle", "repeat", "volume", "now-playing",
-            "devices", "queue", "search", "lookup", "library", "playlist", "folder", "history", "me", "status", "version", "open"
+            "devices", "queue", "search", "lookup", "library", "playlist", "folder", "history", "me", "status", "version", "open", "navigate"
         };
         // measured on CLI 1.3.14: with 5 at once, about one playlist read in six never returns; with 3, none
         private static readonly SemaphoreSlim Slots = new SemaphoreSlim(3);

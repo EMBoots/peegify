@@ -1,11 +1,11 @@
 // The middle of the window: tabs, home, lists, artists.
 import { cli, cliJson } from './bridge.js';
-import { detail, details, forget, image, inLibrary, kind, library, loadLibrary, meta, tracksOf } from './data.js';
+import { detail, details, forget, image, inLibrary, isUser, kind, library, loadLibrary, meta, tracksOf } from './data.js';
 import { discover } from './discover.js';
 import { colorsOf } from './fx.js';
 import { fit, home } from './home.js';
 import { P, playList, playTrack } from './player.js';
-import { liked, settings } from './store.js';
+import { liked, save, settings } from './store.js';
 import { $, h, icon, num, span, time, toast } from './ui.js';
 
 const ROW = 54;
@@ -16,11 +16,11 @@ const route = (t = tabs[active]) => t.hist[t.at];
 
 export const cover = (src, size, cls = '') => `<span class="cover ${cls}">${icon('disc')}${src ? `<img src="${h(image(src, size))}" alt="" loading="lazy" draggable="false">` : ''}</span>`;
 export const artistLinks = (m, fallback = '') => m?.artists?.length
-  ? m.artists.map(a => a.uri.startsWith('spotify:artist:') ? `<a data-act="open" data-uri="${h(a.uri)}">${h(a.name)}</a>` : h(a.name)).join(', ') : h(fallback);
+  ? m.artists.map(a => a.uri.startsWith('spotify:artist:') || isUser(a.uri) ? `<a data-act="open" data-uri="${h(a.uri)}">${h(a.name)}</a>` : h(a.name)).join(', ') : h(fallback);
 
 // ------------------------------------------------------------ tabs
 export function open(uri, newTab) {
-  const r = ['home', 'discover'].includes(uri) ? { v: uri } : uri.startsWith('library:') ? { v: 'library', kind: uri.slice(8) } : { v: kind(uri) === 'artist' ? 'artist' : 'list', uri };
+  const r = ['home', 'discover'].includes(uri) ? { v: uri } : uri.startsWith('library:') ? { v: 'library', kind: uri.slice(8) } : { v: isUser(uri) ? 'person' : kind(uri) === 'artist' ? 'artist' : 'list', uri };
   if (['track', 'episode'].includes(kind(uri))) { playTrack(uri); return; }
   keepScroll();
   if (newTab) { tabs.splice(active + 1, 0, { hist: [r], at: 0 }); if (newTab === 'front') active++; else { drawTabs(); return; } }
@@ -56,7 +56,7 @@ export function drawTabs() {
   if ($('#tabs').classList.contains('moving')) return;          // you are holding one
   $('#tabs').innerHTML = tabs.map((t, i) => {
     const r = route(t), m = meta.get(r.uri);
-    const pic = r.v === 'home' ? icon('home') : r.v === 'discover' ? icon('compass') : r.v === 'library' ? icon('disc') : cover(m?.image, 64, kind(r.uri) === 'artist' ? 'round' : '');
+    const pic = r.v === 'home' ? icon('home') : r.v === 'discover' ? icon('compass') : r.v === 'library' ? icon('disc') : cover(m?.image, 64, ['artist', 'person'].includes(r.v) ? 'round' : '');
     return `<div class="tab ${i === active ? 'on' : ''}" data-act="tab" data-i="${i}" role="tab" aria-selected="${i === active}" title="${h(titleOf(r))}">${pic}<span>${h(titleOf(r))}</span><button data-act="closetab" data-i="${i}" aria-label="Close tab">${icon('x')}</button></div>`;
   }).join('') + `<button class="ib" data-act="newtab" title="New tab (Ctrl+T)" aria-label="New tab">${icon('plus')}</button>`;
   const t = tabs[active];
@@ -76,6 +76,7 @@ export async function render() {
     else if (r.v === 'discover') discover(el);
     else if (r.v === 'library') grid(el, r.kind);
     else if (r.v === 'artist') await artist(el, r, () => mine === shown);
+    else if (r.v === 'person') await person(el, r, () => mine === shown);
     else await listView(el, r, () => mine === shown);
   } catch (e) {
     if (mine === shown) el.innerHTML = `<div class="sorry"><h2>That did not load</h2><p>${h(e.message)}</p><button class="btn" data-act="reload">Try again</button></div>`;
@@ -93,7 +94,7 @@ export function card(i) {
     <div class="art">${cover(m?.image || i.image, 300, k === 'artist' ? 'round' : '')}${k === 'artist' ? '' : `<button class="pop" data-act="playuri" data-uri="${h(i.uri)}" data-name="${h(i.name)}" aria-label="Play ${h(i.name)}">${icon('play')}</button>`}</div>
     <b>${h(i.name)}</b><small>${h(by || i.author || LABEL[k] || '')}</small></div>`;
 }
-const shelf = (title, items, more = '') => items.length ? `<section class="shelf"><h2>${h(title)}${more}</h2><div class="cards ${title === 'Albums and singles' ? '' : 'one'}">${items.map(card).join('')}</div></section>` : '';
+const shelf = (title, items, more = '', all = title === 'Albums and singles') => items.length ? `<section class="shelf"><h2>${h(title)}${more}</h2><div class="cards ${all ? '' : 'one'}">${items.map(card).join('')}</div></section>` : '';
 
 // ------------------------------------------------------------ home
 export { liked };
@@ -129,6 +130,25 @@ async function artist(el, r, still) {
     ${list.all.length ? '<h2 class="lone">Most played</h2><div class="rows" id="rows"></div>' : ''}
     ${shelf('Albums and singles', albs)}${shelf('Playlists', about.playlists.filter(p => p.name))}`;
 }
+// ------------------------------------------------------------ the people who make playlists
+// Spotify hands Peegify a name and a picture, but no list of their playlists. So this shows the ones in your library and the ones
+// its search finds, and the whole profile is one click away in Spotify's own window.
+async function person(el, r, still) {
+  el.innerHTML = '<div class="wait"><i></i><i></i><i></i></div>';
+  const m = await detail(r.uri);
+  if (!m) throw new Error('Spotify does not know this profile');
+  if (!still()) return;
+  const me = r.uri === 'spotify:user:' + settings.user?.username, theirs = p => p.name && meta.get(p.uri)?.artists?.[0]?.uri === r.uri;
+  const own = library.items.filter(i => i.type === 'playlist' && theirs(i));
+  tint(el, m.image);
+  el.innerHTML = `<header class="head">${cover(m.image, 640, 'round huge')}<div><small>Profile</small><h1>${h(m.name)}</h1>
+      <p class="facts">${own.length} ${own.length === 1 ? 'playlist' : 'playlists'} in your library</p></div></header>
+    <div class="tools"><button class="btn" data-act="profile" data-uri="${h(r.uri)}">${icon('max')}Full profile in Spotify</button></div>
+    ${shelf(me ? 'Your playlists' : 'In your library', own, '', true)}<div id="more"></div>`;
+  if (me) return;
+  const found = await cliJson('search', m.name, '--type', 'playlist', '--limit', 50).then(async s => { await details(s.playlists.map(p => p.uri)); return s.playlists.filter(p => theirs(p) && !inLibrary(p.uri)); }).catch(() => []);
+  if (still()) $('#more', el).innerHTML = shelf('More by ' + m.name, found, '', true);
+}
 async function tint(el, src) {
   const c = src && await colorsOf(image(src, 64));
   if (c && el.isConnected) el.style.setProperty('--tint', `hsl(${c[0][0]} ${Math.min(70, c[0][1])}% 34%)`);
@@ -145,7 +165,7 @@ async function listView(el, r, still) {
   const k = kind(r.uri), has = inLibrary(r.uri), pod = k === 'show';
   el.innerHTML = `<header class="head">${cover(m?.image, 640, 'huge')}<div><small>${LABEL[k] || ''}</small><h1>${h(info.name)}</h1>
       <p class="desc">${h(info.description || m?.desc || '')}</p>
-      <p class="facts"><span>${k === 'album' || pod ? artistLinks(m) : h(m?.artists?.[0]?.name || '')}</span><span id="facts"></span></p></div></header>
+      <p class="facts"><span>${artistLinks(k === 'album' || pod ? m : { artists: m?.artists?.slice(0, 1) })}</span><span id="facts"></span></p></div></header>
     <div class="tools"><button class="btn go" data-act="play">${icon('play')}Play</button><button class="btn" data-act="shuffle">${icon('shuffle')}Shuffle</button>
       ${pod ? '' : `<button class="btn" data-act="mix" title="Plays these songs in an order where tempo and key flow from one to the next">${icon('mix')}Smooth mix</button>`}
       ${k === 'liked' || info.is_owned ? '' : `<button class="btn" data-act="save" data-uri="${h(r.uri)}">${icon(has ? 'check' : 'plus')}${has ? 'Saved' : 'Save'}</button>`}
@@ -165,7 +185,7 @@ function facts() {
   const el = $('#facts'); if (!el || !list) return;
   const ms = list.all.map(t => meta.get(t.uri)).filter(Boolean), len = ms.reduce((s, m) => s + m.dur, 0), b = ms.filter(m => m.bpm);
   const full = ms.length === list.all.length;
-  el.textContent = [list.m?.date && kind(list.uri) === 'album' ? list.m.date.slice(0, 4) : '', `${list.all.length} ${kind(list.uri) === 'show' ? 'episodes' : 'songs'}`, full && len ? span(len) : '', full && b.length ? `around ${Math.round(b.reduce((s, m) => s + m.bpm, 0) / b.length)} BPM` : '']
+  el.textContent = [list.m?.date && kind(list.uri) === 'album' ? list.m.date.slice(0, 4) : '', `${list.all.length} ${kind(list.uri) === 'show' ? 'episode' : 'song'}${list.all.length === 1 ? '' : 's'}`, full && len ? span(len) : '', full && b.length ? `around ${Math.round(b.reduce((s, m) => s + m.bpm, 0) / b.length)} BPM` : '']
     .filter(Boolean).join(' · ');
   if (el.previousElementSibling?.textContent) el.textContent = ' · ' + el.textContent;
 }
@@ -260,12 +280,34 @@ export async function removeRow(i) {
     try { await cli('playlist', 'add', l.uri, t.uri, '--position', t.pos); if (list === l) render(); } catch (e) { toast(e.message, 'bad'); }
   } });
 }
+async function libraryChanged() { await loadLibrary(); document.dispatchEvent(new Event('library')); }
 export async function toggleSaved(uri) {
   const has = inLibrary(uri);
   await cli('library', has ? 'remove' : 'add', uri);
-  await loadLibrary();
-  document.dispatchEvent(new Event('library'));
-  toast(has ? 'Removed from your library' : 'Added to your library');
+  await libraryChanged();
+  toast(has ? 'Removed from your library' : 'Added to your library', '', has ? { label: 'Undo', run: () => toggleSaved(uri).catch(e => toast(e.message, 'bad')) } : null);
   keepScroll(); render();
 }
-export async function rename(uri, name) { await cli('playlist', 'update', uri, '--name', name); forget(uri); await loadLibrary(); document.dispatchEvent(new Event('library')); render(); }
+// Spotify deletes a playlist of your own by taking it out of your library. Adding it again brings it back, songs and all.
+export async function deletePlaylist(uri, name) {
+  const recent = settings.recent, at = library.tree.findIndex(i => i.uri === uri);
+  const folder = library.tree.slice(0, Math.max(at, 0)).reverse().find(i => i.type === 'folder' && i.depth === library.tree[at].depth - 1);
+  await cli('library', 'remove', uri);
+  await libraryChanged();
+  save({ recent: recent.filter(x => x.uri !== uri) });
+  leaveBehind(uri);
+  toast(`Deleted “${name}”`, '', { label: 'Undo', run: async () => {
+    try { await cli('library', 'add', uri); if (folder) await cli('folder', 'move', uri, '--to', folder.uri).catch(() => {}); await libraryChanged(); save({ recent }); toast(`“${name}” is back`); keepScroll(); render(); } catch (e) { toast(e.message, 'bad'); }
+  } });
+}
+// no tab goes back to something that is gone
+function leaveBehind(uri) {
+  if (currentUri() !== uri) keepScroll();
+  for (const t of tabs) {
+    const before = t.hist.slice(0, t.at + 1).filter(r => r.uri !== uri), after = t.hist.slice(t.at + 1).filter(r => r.uri !== uri);
+    if (!before.length) before.push({ v: 'home' });
+    t.hist = [...before, ...after]; t.at = before.length - 1;
+  }
+  render();
+}
+export async function rename(uri, name) { await cli('playlist', 'update', uri, '--name', name); forget(uri); await libraryChanged(); render(); }

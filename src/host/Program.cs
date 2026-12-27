@@ -15,7 +15,7 @@ namespace Peegify
     internal static class Program
     {
         // The one place the version is written. A release tag has to match it (v + this).
-        public const string Version = "0.4.1";
+        public const string Version = "0.4.2";
 
         [STAThread]
         private static void Main()

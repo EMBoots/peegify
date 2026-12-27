@@ -1,6 +1,6 @@
 // The library on the left. Songs can be dropped on your own playlists.
 import { cli } from './bridge.js';
-import { kind, library, meta } from './data.js';
+import { kind, library, loadLibrary, meta } from './data.js';
 import { P } from './player.js';
 import { save, settings } from './store.js';
 import { $, h, icon, toast } from './ui.js';
@@ -34,7 +34,7 @@ export function drawItems() {
       if (i.type === 'folder') {
         const closed = settings.closed.includes(i.uri);
         if (closed) shut = i.depth;
-        out += `<div class="li folder ${closed ? '' : 'open'}" style="--d:${i.depth - 1}" data-act="folder" data-f="${h(i.uri)}" tabindex="0" role="button" aria-expanded="${!closed}">${icon('fwd', 'tw')}${icon('folder')}<span><b>${h(i.name)}</b></span></div>`;
+        out += `<div class="li folder ${closed ? '' : 'open'}" style="--d:${i.depth - 1}" data-act="folder" data-f="${h(i.uri)}" data-name="${h(i.name)}" tabindex="0" role="button" aria-expanded="${!closed}">${icon('fwd', 'tw')}${icon('folder')}<span><b>${h(i.name)}</b></span></div>`;
       } else if (i.type === 'playlist') out += row(i, i.depth - 1);
     }
   } else out = library.items.filter(i => i.type === k && (!q || (i.name + ' ' + (meta.get(i.uri)?.artists || []).map(a => a.name).join(' ')).toLowerCase().includes(q))).map(i => row(i)).join('');
@@ -45,6 +45,12 @@ export function drawItems() {
 export function folder(uri) {
   save({ closed: settings.closed.includes(uri) ? settings.closed.filter(u => u !== uri) : [...settings.closed, uri] });
   drawItems();
+}
+// the playlists inside always stay, they only move out of the folder
+export async function deleteFolder(uri, name) {
+  await cli('folder', 'remove', uri, '--keep-contents');
+  await loadLibrary(); drawItems();
+  toast(`Deleted the folder “${name}”`);
 }
 export async function addTo(playlist, uri, name) {
   const p = library.items.find(i => i.uri === playlist);

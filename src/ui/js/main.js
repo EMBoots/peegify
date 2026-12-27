@@ -1,6 +1,6 @@
 // Start-up, clicks and keys.
 import { call, cli, cliJson, on } from './bridge.js';
-import { detail, image, kind, library, loadLibrary, meta, openCache, tracksOf } from './data.js';
+import { detail, image, isUser, kind, library, loadLibrary, meta, openCache, tracksOf } from './data.js';
 import { moving, wave, xmas, season } from './fx.js';
 import * as disco from './discover.js';
 import * as home from './home.js';
@@ -9,7 +9,7 @@ import { drawDrawer, drawer, queueAct, repaint, stage, startPanels, startQueueDr
 import { newPlaylist } from './newlist.js';
 import { cycleRepeat, enqueue, loadDevices, moveTo, next, P, playNext, playUri, position, previous, seek, setLiked, setShuffle, setVolume, startPlayer, toggle } from './player.js';
 import { layout, startResize } from './resize.js';
-import { addTo, drawItems, drawSide, folder, myPlaylists, owned, startDrops } from './side.js';
+import { addTo, deleteFolder, drawItems, drawSide, folder, myPlaylists, owned, startDrops } from './side.js';
 import * as spot from './spotlight.js';
 import { save, settings } from './store.js';
 import { startTabDrag } from './tabs.js';
@@ -38,8 +38,15 @@ async function songMenu(x, y, uri, name, row) {
     row >= 0 && V.list?.info?.is_owned && kind(V.list.uri) === 'playlist' && { label: 'Remove from this playlist', icon: 'trash', run: () => V.removeRow(row).catch(bad) },
   ]);
 }
+const askDelete = (uri, name) => spot.confirm(`Delete “${name}”?`, 'It goes away in Spotify too, on all your devices. Right after, you can still undo it.', 'Delete', () => V.deletePlaylist(uri, name).catch(bad));
+const askFolder = (uri, name) => spot.confirm(`Delete the folder “${name}”?`, 'The playlists inside stay in your library.', 'Delete folder', () => deleteFolder(uri, name).catch(bad));
+const removal = (uri, name) => owned(uri) ? { label: 'Delete playlist', icon: 'trash', run: () => askDelete(uri, name) }
+  : library.items.some(i => i.uri === uri) && { label: 'Remove from your library', icon: 'trash', run: () => V.toggleSaved(uri).catch(bad) };
+// goes to the page first, so the window opens on it
+const profile = async uri => { await cli('navigate', uri); await cli('open'); };
 function thingMenu(x, y, uri, name) {
-  const k = kind(uri), mine = owned(uri), saved = library.items.some(i => i.uri === uri);
+  if (isUser(uri)) { menu(x, y, [{ label: 'Open in a new tab', icon: 'plus', run: () => V.open(uri, true) }, { label: 'Full profile in Spotify', icon: 'max', run: () => profile(uri).catch(bad) }, { label: 'Copy link', icon: 'mini', run: () => copy(uri) }]); return; }
+  const k = kind(uri);
   menu(x, y, [
     k !== 'artist' && { label: 'Play', icon: 'play', run: () => playUri(uri, name, false).catch(bad) },
     k !== 'artist' && { label: 'Shuffle', icon: 'shuffle', run: () => playUri(uri, name, true).catch(bad) },
@@ -48,7 +55,7 @@ function thingMenu(x, y, uri, name) {
     { label: 'Open in a new tab', icon: 'plus', run: () => V.open(uri, true) },
     '-',
     k !== 'liked' && { label: 'Copy link', icon: 'mini', run: () => copy(uri) },
-    !mine && k !== 'liked' && { label: saved ? 'Remove from your library' : 'Add to your library', icon: saved ? 'trash' : 'plus', run: () => V.toggleSaved(uri).catch(bad) },
+    k !== 'liked' && (removal(uri, name) || { label: 'Add to your library', icon: 'plus', run: () => V.toggleSaved(uri).catch(bad) }),
   ]);
 }
 function settingsMenu(x, y) {
@@ -93,6 +100,7 @@ const acts = {
   tab: el => V.pickTab(+el.dataset.i), closetab: el => V.closeTab(+el.dataset.i), newtab: () => V.newTab(), back: () => V.go(-1), fwd: () => V.go(1), reload: () => V.render(),
   play: () => V.playShown(0), shuffle: () => V.playShown(-1, true), row: el => clickRow(+el.dataset.i),
   mix: () => V.playSmooth(V.list.rows.map(t => t.uri), V.ctx()).catch(bad),
+  profile: el => profile(el.dataset.uri).catch(bad),
   sort: el => V.sortBy(el.dataset.s), save: el => V.toggleSaved(el.dataset.uri).catch(bad),
   rowmenu: el => { const r = el.getBoundingClientRect(), row = el.closest('.row'); songMenu(r.left, r.bottom, row.dataset.uri, row.dataset.name, +row.dataset.i); },
   listmenu: el => {
@@ -101,6 +109,7 @@ const acts = {
       { label: 'Find duplicates', on: l.dupes, run: () => { l.dupes = !l.dupes; V.arrange(); if (l.dupes && !l.rows.length) { toast('No duplicates in here'); l.dupes = false; V.arrange(); } } },
       l.info.is_owned && kind(l.uri) === 'playlist' && { label: 'Rename', icon: 'lyrics', run: renameHere },
       kind(l.uri) !== 'liked' && { label: 'Copy link', icon: 'mini', run: () => copy(l.uri) },
+      ...(kind(l.uri) !== 'liked' && removal(l.uri, l.name) ? ['-', removal(l.uri, l.name)] : []),
     ]);
   },
   playuri: el => playUri(el.dataset.uri, el.dataset.name).catch(bad),
@@ -147,6 +156,8 @@ addEventListener('mousedown', e => { if (e.button === 1) e.preventDefault(); if 
 document.addEventListener('contextmenu', e => {
   if (e.target.closest('input:not([type=range]), [contenteditable=plaintext-only]')) return;      // Windows' own menu, with Paste
   e.preventDefault();
+  const dir = e.target.closest('[data-f]');
+  if (dir) { menu(e.clientX, e.clientY, [{ label: 'Delete folder', icon: 'trash', run: () => askFolder(dir.dataset.f, dir.dataset.name) }]); return; }
   const el = e.target.closest('[data-uri]') || (e.target.closest('#player, #stage, .q.now') && P.uri ? { dataset: { uri: P.uri, name: P.name } } : null);
   if (!el) return;
   const { uri, name, i } = el.dataset;
