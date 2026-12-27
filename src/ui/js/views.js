@@ -268,13 +268,4 @@ export async function toggleSaved(uri) {
   toast(has ? 'Removed from your library' : 'Added to your library');
   keepScroll(); render();
 }
-export async function newPlaylist(uris = [], name = '') {
-  name ||= 'New playlist ' + new Date().toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
-  const r = await cliJson('playlist', 'create', name);
-  const uri = r.uri || r.playlist_uri || JSON.stringify(r).match(/spotify:playlist:\w+/)?.[0];
-  if (uri && uris.length) await cli('playlist', 'add', uri, ...uris);
-  await loadLibrary(); document.dispatchEvent(new Event('library'));
-  toast(`Created “${name}”`);
-  if (uri && !uris.length) open(uri);
-}
 export async function rename(uri, name) { await cli('playlist', 'update', uri, '--name', name); forget(uri); await loadLibrary(); document.dispatchEvent(new Event('library')); render(); }

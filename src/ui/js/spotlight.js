@@ -11,6 +11,12 @@ const NAMES = { track: 'Song', album: 'Album', artist: 'Artist', playlist: 'Play
 let type = '', items = [], sel = 0, run = 0, timer = 0, back = null;
 
 export const isOpen = () => !$('#spot').hidden;
+// any window in the middle of the screen; one with a form does not close from a click next to it
+export function box(html) {
+  const el = $('#spot');
+  if (el.hidden) back = document.activeElement;
+  el.hidden = false; el.onpointerdown = null; el.innerHTML = html;
+}
 export function show(text) {
   const el = $('#spot');
   if (!$('#q')) {                                         // closed, or showing the list of shortcuts

@@ -21,6 +21,7 @@ namespace Peegify
         private readonly Updates updates;
         private readonly JavaScriptSerializer json = new JavaScriptSerializer { MaxJsonLength = int.MaxValue, RecursionLimit = 100 };
         private readonly string windowFile = Path.Combine(Program.DataFolder, "window.json");
+        private readonly string coverFile = Path.Combine(Program.DataFolder, "cover.jpg");
         private Rectangle full, normal;
         private FormWindowState lastState;
         private bool mini, wasMax, handedOff, restoring;
@@ -130,6 +131,11 @@ namespace Peegify
                 case "spotify.start": Cli.StartSpotify(); return true;
                 case "spotify.tuck": tuck.Set((bool)a[0]); return true;
                 case "spotify.quality": return Cli.Quality((string)a[0]);
+                case "cover.keep":           // the picture for a new playlist; Spotify's tool wants a file
+                    Directory.CreateDirectory(Program.DataFolder);
+                    File.WriteAllBytes(coverFile, Convert.FromBase64String((string)a[0]));
+                    return coverFile;
+                case "cover.drop": File.Delete(coverFile); return true;
                 case "spotify.installed": return File.Exists(Cli.CliPath);
                 case "update.state": return updates.State();
                 case "update.check": await updates.Check(); return updates.State();

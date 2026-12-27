@@ -61,6 +61,7 @@ If you close Peegify instead, the update is installed the next time you start it
   are in none of your likes, playlists, albums or followed artists. Search for an artist, or pick one of your playlists, to get music
   like that. Filter by tempo, year, popularity and mood, then play it or save it as a playlist. Know an artist already? Click the x on
   the cover. **Find music like this** is also in the right-click menu of artists and playlists.
+- **Save as playlist** with your own name, description and picture, private unless you say otherwise.
 - **Recently played** at the top of the home screen, then Spotify's mixes for you and new releases by your artists.
 - **Sound quality** next to the song and on the stage: **Lossless**, or what it is instead. Hover over it to see why.
 - **Stage** (`F`): the cover, a record, and lyrics if you like.

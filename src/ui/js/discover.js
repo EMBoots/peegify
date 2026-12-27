@@ -3,11 +3,12 @@
 import { cliJson } from './bridge.js';
 import { details, kind, library, meta } from './data.js';
 import { moving } from './fx.js';
+import { newPlaylist } from './newlist.js';
 import { playList } from './player.js';
 import { settings } from './store.js';
 import { busy, daily, found, isNew, know, learn, learnt, load, look, onTaste, progress, similar } from './taste.js';
 import { $, $$, h, icon, menu, num, toast } from './ui.js';
-import { cover, go, liked, newPlaylist, open } from './views.js';
+import { cover, go, liked, open } from './views.js';
 
 const FILTERS = {
   tempo: ['Tempo', [['Any tempo'], ['Slow, under 90 BPM', m => m.bpm && m.bpm < 90], ['Medium, 90 to 125 BPM', m => m.bpm >= 90 && m.bpm <= 125], ['Fast, over 125 BPM', m => m.bpm > 125]]],
@@ -169,9 +170,9 @@ export function pickFilter(el) {
 export const more = () => { S.count += PAGE; draw(); };
 const label = () => S.seed ? 'Like ' + S.seed.name : 'Never listened to before';
 export const play = i => playList((S.mode === 'songs' ? results() : []).map(s => s.uri), i, { uri: '', name: label() }, { shuffle: false });
-export async function saveList() {
-  const uris = shown.map(s => s.uri);
-  if (uris.length) await newPlaylist(uris, S.seed ? label() : 'New to me, ' + new Date().toLocaleDateString(undefined, { month: 'short', day: 'numeric' }));
+export function saveList() {               // everything that fits the filters, like Play all, not only what is on screen
+  const uris = results().map(s => s.uri);
+  if (uris.length) newPlaylist(uris, S.seed ? label() : 'New to me, ' + new Date().toLocaleDateString(undefined, { month: 'short', day: 'numeric' }));
 }
 export function knowIt(el) { const s = shown[+el.closest('.card').dataset.i]; know(s); toast(`${s.artists[0]} will not come up again`); }
 

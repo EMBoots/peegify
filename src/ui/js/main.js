@@ -6,6 +6,7 @@ import * as disco from './discover.js';
 import * as home from './home.js';
 import * as lyrics from './lyrics.js';
 import { drawDrawer, drawer, queueAct, repaint, stage, startPanels, startQueueDrag } from './panels.js';
+import { newPlaylist } from './newlist.js';
 import { cycleRepeat, enqueue, loadDevices, moveTo, next, P, playNext, playUri, position, previous, seek, setLiked, setShuffle, setVolume, startPlayer, toggle } from './player.js';
 import { layout, startResize } from './resize.js';
 import { addTo, drawItems, drawSide, folder, myPlaylists, owned, startDrops } from './side.js';
@@ -29,7 +30,7 @@ async function songMenu(x, y, uri, name, row) {
     { label: 'Play next', icon: 'next', run: () => playNext(uri, name) },
     { label: 'Add to queue', icon: 'queue', run: () => enqueue(uri, name) },
     song && { label: has ? 'Remove from Liked Songs' : 'Add to Liked Songs', icon: 'heart', run: () => setLiked(uri, !has, name) },
-    song && { label: 'Add to playlist', icon: 'plus', sub: [{ label: 'New playlist', icon: 'plus', run: () => V.newPlaylist([uri]).catch(bad) }, '-', ...lists.slice(0, 40).map(p => ({ label: p.name, icon: 'disc', run: () => addTo(p.uri, uri, name) }))] },
+    song && { label: 'Add to playlist', icon: 'plus', sub: [{ label: 'New playlist', icon: 'plus', run: () => newPlaylist([uri]) }, '-', ...lists.slice(0, 40).map(p => ({ label: p.name, icon: 'disc', run: () => addTo(p.uri, uri, name) }))] },
     '-',
     m?.album?.uri && { label: song ? 'Go to album' : 'Go to podcast', icon: 'disc', run: () => leave(m.album.uri) },
     ...(m?.artists || []).filter(a => a.uri.startsWith('spotify:artist:')).slice(0, 3).map(a => ({ label: 'Go to ' + a.name, icon: 'fwd', run: () => leave(a.uri) })),
@@ -62,7 +63,7 @@ function settingsMenu(x, y) {
     '-',
     { label: 'Keep Spotify off the taskbar', on: settings.tuck, run: flip('tuck', () => call('spotify.tuck', settings.tuck)) },
     '-',
-    { label: 'New playlist', icon: 'plus', run: () => V.newPlaylist().catch(bad) },
+    { label: 'New playlist', icon: 'plus', run: () => newPlaylist() },
     { label: 'Reload library', icon: 'repeat', run: () => refreshLibrary().then(() => toast('Library is up to date'), bad) },
     { label: 'Show the Spotify window', icon: 'max', run: () => cli('open').catch(bad) },
     { label: 'Keyboard shortcuts', icon: 'more', sc: '?', run: help },
@@ -105,7 +106,7 @@ const acts = {
   playuri: el => playUri(el.dataset.uri, el.dataset.name).catch(bad),
   showall: home.showAll,
   discover: disco.show, discoclose: disco.hide, dmode: el => disco.setMode(el.dataset.m), dtoggle: el => disco.toggleFilter(el.dataset.k), dfilter: disco.pickFilter, dmore: disco.more, dclear: disco.clearSeed,
-  dseed: el => disco.pickSeed(el.dataset.uri, el.dataset.name), dplay: el => disco.play(+el.dataset.i), dsave: () => disco.saveList().catch(bad), knowit: disco.knowIt,
+  dseed: el => disco.pickSeed(el.dataset.uri, el.dataset.name), dplay: el => disco.play(+el.dataset.i), dsave: () => disco.saveList(), knowit: disco.knowIt,
   toggle, next, prev: previous, shuffletoggle: () => setShuffle(!P.shuffle), repeat: cycleRepeat,
   like: () => P.uri && setLiked(P.uri, !P.liked, P.name),
   drawer: el => drawer(el.dataset.d), stage: () => stage(), mini: () => call('win.mini', !document.body.classList.contains('mini')),
