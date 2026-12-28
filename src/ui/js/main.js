@@ -1,7 +1,7 @@
 // Start-up, clicks and keys.
 import { call, cli, cliJson, on } from './bridge.js';
 import { detail, image, isUser, kind, library, loadLibrary, meta, openCache, tracksOf } from './data.js';
-import { moving, wave, xmas, season } from './fx.js';
+import { moving, rest, season, wake, wave, xmas } from './fx.js';
 import * as disco from './discover.js';
 import * as home from './home.js';
 import * as lyrics from './lyrics.js';
@@ -197,11 +197,10 @@ addEventListener('keydown', e => {
 });
 
 // ------------------------------------------------------------ start
-function look() { document.documentElement.toggleAttribute('data-still', !moving()); xmas(); }
+function look() { document.documentElement.toggleAttribute('data-still', !moving()); xmas(); wake(); }
 async function refreshLibrary() { await loadLibrary(); drawItems(); }
 function windowState(s) {
   document.body.classList.toggle('mini', s.mini); document.body.classList.toggle('max', s.max);
-  document.documentElement.toggleAttribute('data-away', s.min);
   requestAnimationFrame(() => { layout(); V.slice(true); });
 }
 const splash = html => { const s = $('#splash'); s.onclick = null; s.className = ''; s.innerHTML = '<img src="img/peeg-logo.png" alt="">' + html; };
@@ -228,6 +227,7 @@ async function start() {
   new ResizeObserver(() => { V.slice(true); home.fit(); }).observe($('#view'));
   $('#edge').addEventListener('mousedown', e => { if (!e.button) call('win.resize', e.clientX < 12 ? 'left' : e.clientX > innerWidth - 12 ? 'right' : 'top'); });
   on('window', windowState); windowState(await call('win.state'));
+  const resting = s => { rest(s); look(); }; on('rest', resting); resting(await call('win.rest'));
   document.addEventListener('route', drawItems);
   document.addEventListener('library', drawItems);
   call('spotify.tuck', settings.tuck);

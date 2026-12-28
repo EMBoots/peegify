@@ -70,6 +70,8 @@ If you close Peegify instead, the update is installed the next time you start it
 - **Sound quality** next to the song and on the stage: **Lossless**, or what it is instead. Hover over it to see why.
 - **Stage** (`F`): the cover, a record, and lyrics if you like.
 - **A glow in the colors of the cover** behind everything, or plain Peeg grey: click the logo, **Colors from the cover**.
+- **Easy on games**: while a full-screen or borderless game runs on any of your screens, Peegify holds still, and behind other windows
+  it draws nothing at all. **Moving background** in the same menu turns the motion off for good.
 - **Mini player** (`M`), always on top.
 - **Lyrics** (`L`) that follow the song. Off until you turn them on, because they come from [lrclib.net](https://lrclib.net),
   which then gets the title, artist, album and length of the songs you play.

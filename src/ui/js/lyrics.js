@@ -1,5 +1,6 @@
 // Lyrics from lrclib.net, a free community library. Off until you turn it on, because it means telling that site what you play.
 import { meta } from './data.js';
+import { moving } from './fx.js';
 import { P, position, seek } from './player.js';
 import { settings } from './store.js';
 import { $$, h } from './ui.js';
@@ -60,9 +61,9 @@ export function follow() {
     el.dataset.at = i;
     [...el.children].forEach((p, k) => { p.classList.toggle('on', k === i); p.classList.toggle('past', k < i); });
     const p = el.children[Math.max(0, i)];
-    if (p && Date.now() - (el.touched || 0) > 4000) el.scrollTo({ top: p.offsetTop - el.clientHeight * .38, behavior: 'smooth' });
+    if (p && Date.now() - (el.touched || 0) > 4000) el.scrollTo({ top: p.offsetTop - el.clientHeight * .38, behavior: moving() ? 'smooth' : 'auto' });
   });
 }
 document.addEventListener('wheel', e => { const el = e.target.closest?.('[data-lyrics]'); if (el) el.touched = Date.now(); }, { passive: true });
 document.addEventListener('click', e => { const p = e.target.closest?.('[data-l]'); if (p && now.lines) seek(now.lines[+p.dataset.l].at); });
-setInterval(() => { if (P.playing && !document.hidden) follow(); }, 200);
+setInterval(() => { if (P.playing && !document.documentElement.hasAttribute('data-away')) follow(); }, 200);

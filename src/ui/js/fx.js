@@ -1,10 +1,10 @@
 // The moving parts: colours from the cover, the wave under the song, snow in December.
-import { P, position, seek } from './player.js';
+import { onPlayer, P, position, seek } from './player.js';
 import { settings } from './store.js';
 import { $, time } from './ui.js';
 
 const still = matchMedia('(prefers-reduced-motion: reduce)');
-export const moving = () => settings.motion && !still.matches;
+export const moving = () => settings.motion && !still.matches && !game;
 
 // ------------------------------------------------------------ colours
 function toHsl(r, g, b) {
@@ -104,27 +104,51 @@ function draw(w) {
   g.stroke();
   g.fillStyle = '#ffcd05'; g.beginPath(); g.arc(x, mid, w.hover >= 0 || w.drag >= 0 ? 7 : 5, 0, 7); g.fill();
 }
-let lastFrame = 0, lastSecond = -1;
-function frame(now) {
-  requestAnimationFrame(frame);
-  if (document.hidden || now - lastFrame < 32) return;
-  lastFrame = now;
-  const goal = P.playing && moving() ? 1 : 0;
-  for (const w of waves) {
-    const was = w.amp;
-    w.amp += (goal - w.amp) * .12; if (Math.abs(goal - w.amp) < .01) w.amp = goal;
-    if (w.amp || was) draw(w);
-  }
-  const s = Math.floor(position() / 1000);
-  if (s !== lastSecond) { lastSecond = s; clock(); }
-}
 export function clock() {
   const p = position();
   document.querySelectorAll('[data-now]').forEach(e => { e.textContent = time(p); });
   document.querySelectorAll('[data-len]').forEach(e => { e.textContent = time(P.duration); });
   waves.forEach(w => { w.el.setAttribute('aria-valuetext', `${time(p)} of ${time(P.duration)}`); draw(w); });
 }
-requestAnimationFrame(frame);
+
+// ------------------------------------------------------------ one clock for everything that moves
+// Every change on the page makes the graphics card draw the window again, so all of it moves together, 30 times a second and not as often
+// as the screen can. With nothing to move there is no clock, and while nobody can see the window (or during a game) nothing moves.
+const FRAME = 1000 / 30;
+let away = false, game = false, run = 0, timer = 0, last = 0, turn = 0, beat = 0;
+export function rest(s) { away = s.away; game = s.game; document.documentElement.toggleAttribute('data-away', away); if (!away) clock(); wake(); }
+export function wake() { run++; clearTimeout(timer); if (!away) next(0); }
+function next(wait) {
+  const mine = run, look = now => { if (mine !== run) return; if (now - last < FRAME - 2) requestAnimationFrame(look); else tick(now); };   // works out the same on a 60 and a 240 Hz screen
+  timer = setTimeout(() => requestAnimationFrame(look), wait);
+}
+function tick(now) {
+  const go = P.playing && moving(), since = now - last, is = document.body.classList;
+  last = now; turn++;
+  if (go) { beat += Math.min(.1, since / 1000); pose(is.contains('stage'), is.contains('mini')); }
+  for (const w of waves) {
+    const was = w.amp, goal = go ? 1 : 0;
+    w.amp += (goal - w.amp) * .12; if (Math.abs(goal - w.amp) < .01) w.amp = goal;
+    if ((w.amp || was) && (is.contains('stage') || !w.el.closest('#stage'))) draw(w);
+  }
+  if (flakes && !(turn % 2)) fall(now);
+  const s = Math.floor(position() / 1000);
+  if (s !== lastSecond) { lastSecond = s; clock(); }
+  if (go || flakes || waves.some(w => w.amp)) next(Math.max(0, FRAME - 12 - (performance.now() - now)));
+  else if (P.playing) next(1010 - position() % 1000);
+}
+let lastSecond = -1;
+function pose(stage, mini) {
+  if (!(turn % 4)) {                                             // the glow is slow and soft: this often is a pixel at a time
+    const p = (1 - Math.cos(beat / 24 * Math.PI)) / 2, el = $('#bg .on');
+    if (el) el.style.transform = `translate(${(6 * p - 3).toFixed(3)}vmax, ${(1.5 - 3 * p).toFixed(3)}vmax) scale(${(1 + .14 * p).toFixed(4)})`;
+  }
+  if (mini) return;
+  const record = stage ? $('.record > span') : $('.p-art .cover');
+  if (record) record.style.rotate = `${(beat * (stage ? 90 : 360 / 7) % 360).toFixed(2)}deg`;
+  if (!stage) document.querySelectorAll('.eq s').forEach((e, i) => { e.style.transform = `scaleY(${(.625 + .375 * Math.sin(beat * [3.5, 4.8, 3.9][i % 3] + i % 3 * 2)).toFixed(2)})`; });
+}
+onPlayer(what => { if (what === 'state' || what === 'track') wake(); });
 
 // ------------------------------------------------------------ Christmas, the same dates as Peeg Garage: from the day after Thanksgiving to New Year's
 export function season(d = new Date()) {
@@ -132,26 +156,23 @@ export function season(d = new Date()) {
   const first = new Date(d.getFullYear(), 10, 1).getDay();
   return d.getDate() > 22 + (4 - first + 7) % 7;
 }
-let flakes = null;
+let flakes = null, fell = 0;
 export function xmas() {
   const on = season() && settings.xmas, c = $('#snow');
   document.documentElement.toggleAttribute('data-xmas', on);
-  if (!on || !moving()) { flakes = null; c.getContext('2d').clearRect(0, 0, c.width, c.height); return; }
+  if (!on || !moving()) { if (flakes) c.width = c.height = 0; flakes = null; return; }
   if (flakes) return;
   flakes = Array.from({ length: 70 }, () => ({ x: Math.random(), y: Math.random(), r: .8 + Math.random() * 2.200, v: .02 + Math.random() * .04, s: Math.random() * 7 }));
-  let last = performance.now();
-  (function fall(now) {
-    if (!flakes) return;
-    requestAnimationFrame(fall);
-    if (document.hidden || now - last < 33) return;
-    const dt = Math.min(.1, (now - last) / 1000); last = now;
-    const W = c.width = innerWidth, H = c.height = innerHeight, g = c.getContext('2d');
-    g.fillStyle = 'rgba(255,255,255,.5)'; g.beginPath();
-    for (const f of flakes) {
-      f.y += f.v * dt * 1.600; if (f.y > 1.020) { f.y = -.02; f.x = Math.random(); }
-      const x = (f.x + Math.sin(now / 1800 + f.s) * .008) * W;
-      g.moveTo(x + f.r, f.y * H); g.arc(x, f.y * H, f.r, 0, 7);
-    }
-    g.fill();
-  })(last);
+  wake();
+}
+function fall(now) {
+  const dt = Math.min(.1, (now - fell) / 1000), c = $('#snow'), W = innerWidth, H = innerHeight, g = c.getContext('2d'); fell = now;
+  if (c.width !== W || c.height !== H) { c.width = W; c.height = H; } else g.clearRect(0, 0, W, H);
+  g.fillStyle = 'rgba(255,255,255,.5)'; g.beginPath();
+  for (const f of flakes) {
+    f.y += f.v * dt * 1.600; if (f.y > 1.020) { f.y = -.02; f.x = Math.random(); }
+    const x = (f.x + Math.sin(now / 1800 + f.s) * .008) * W;
+    g.moveTo(x + f.r, f.y * H); g.arc(x, f.y * H, f.r, 0, 7);
+  }
+  g.fill();
 }

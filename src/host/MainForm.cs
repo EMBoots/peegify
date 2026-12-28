@@ -18,6 +18,7 @@ namespace Peegify
         private readonly WebView2 web = new WebView2();
         private readonly Media media = new Media();
         private readonly Tuck tuck = new Tuck();
+        private readonly Rest rest;
         private readonly Updates updates;
         private readonly JavaScriptSerializer json = new JavaScriptSerializer { MaxJsonLength = int.MaxValue, RecursionLimit = 100 };
         private readonly string windowFile = Path.Combine(Program.DataFolder, "window.json");
@@ -31,6 +32,8 @@ namespace Peegify
         {
             this.updates = updates;
             updates.Changed += () => Send("update", updates.State());
+            rest = new Rest(this);
+            rest.Changed += () => Send("rest", Rest_());
             Text = "Peegify";
             BackColor = Color.FromArgb(22, 22, 22);
             Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
@@ -41,9 +44,10 @@ namespace Peegify
             web.DefaultBackgroundColor = BackColor;
             Controls.Add(web);
             Load += async (s, e) => { try { await StartWeb(); } catch (Exception ex) { Fail(ex); } };
-            Resize += (s, e) => { KeepSize(); Send("window", WindowState_()); };
+            Resize += (s, e) => { KeepSize(); Send("window", WindowState_()); rest.Look(); };
             Move += (s, e) => KeepSize();
-            Activated += (s, e) => Send("focus", null);
+            Activated += (s, e) => { Send("focus", null); rest.Look(); };
+            Deactivate += (s, e) => rest.Look();
         }
 
         private int Px(int v) { return v * DeviceDpi / 96; }
@@ -88,6 +92,7 @@ namespace Peegify
             try { await media.Start(); } catch (Exception ex) { Program.Log(ex); } // the page falls back to asking the CLI
             core.Navigate(Origin + "index.html");
             updates.Start();
+            rest.Start();
         }
 
         private void Send(string ev, object data)
@@ -155,6 +160,7 @@ namespace Peegify
                 case "win.close": BeginInvoke(new Action(Close)); return true;
                 case "win.mini": SetMini((bool)a[0]); return mini;
                 case "win.state": return WindowState_();
+                case "win.rest": return Rest_();
                 case "win.resize": BeginInvoke(new Action(() => ResizeFromTop((string)a[0]))); return true;
             }
             throw new InvalidOperationException("Unknown method " + method);
@@ -179,6 +185,13 @@ namespace Peegify
         {
             Dictionary<string, object> d = new Dictionary<string, object>();
             d["max"] = WindowState == FormWindowState.Maximized; d["min"] = WindowState == FormWindowState.Minimized; d["mini"] = mini;
+            return d;
+        }
+
+        private Dictionary<string, object> Rest_()
+        {
+            Dictionary<string, object> d = new Dictionary<string, object>();
+            d["away"] = rest.Away; d["game"] = rest.Game;
             return d;
         }
 

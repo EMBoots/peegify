@@ -55,6 +55,51 @@ namespace Peegify
             finally { CloseHandle(p); }
         }
 
+        [StructLayout(LayoutKind.Sequential)] private struct POINT { public int X, Y; }
+        [StructLayout(LayoutKind.Sequential)] private struct MONITORINFO { public int Size; public RECT Monitor, Work; public int Flags; }
+        [DllImport("user32.dll", EntryPoint = "GetForegroundWindow")] public static extern IntPtr Front();
+        [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr h, out RECT r);
+        [DllImport("user32.dll")] private static extern IntPtr WindowFromPoint(POINT p);
+        [DllImport("user32.dll")] private static extern IntPtr GetAncestor(IntPtr h, int what);
+        [DllImport("user32.dll")] private static extern int GetWindowLong(IntPtr h, int what);
+        [DllImport("user32.dll")] private static extern IntPtr MonitorFromWindow(IntPtr h, int otherwise);
+        [DllImport("user32.dll")] private static extern bool GetMonitorInfo(IntPtr monitor, ref MONITORINFO info);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetClassName(IntPtr h, StringBuilder name, int size);
+        [DllImport("dwmapi.dll")] private static extern int DwmGetWindowAttribute(IntPtr h, int attr, out int value, int size);
+        // the desktop, the taskbar, Start and the Alt+Tab view also fill a screen
+        private static readonly string[] shell = { "Progman", "WorkerW", "Shell_TrayWnd", "Windows.UI.Core.CoreWindow", "XamlExplorerHostIslandWindow", "MultitaskingViewFrame", "ForegroundStaging" };
+
+        // A game or a video in full screen, with or without a border. A maximized window is not one, even where there is no taskbar.
+        public static bool FillsScreen(IntPtr h)
+        {
+            RECT r; int cloaked;
+            if (h == IntPtr.Zero || !IsWindowVisible(h) || IsIconic(h) || !GetWindowRect(h, out r)) return false;
+            if (IsZoomed(h) && (GetWindowLong(h, -16) & 0x00040000) != 0) return false; // WS_THICKFRAME: a normal window with edges to drag
+            if ((GetWindowLong(h, -20) & 0x08000080) != 0) return false; // tool windows and ones you cannot activate, such as Nvidia's overlay, which is always there
+            if (DwmGetWindowAttribute(h, 14, out cloaked, 4) == 0 && cloaked != 0) return false; // on another desktop
+            MONITORINFO m = new MONITORINFO { Size = Marshal.SizeOf(typeof(MONITORINFO)) };
+            if (!GetMonitorInfo(MonitorFromWindow(h, 2), ref m)) return false;
+            if (r.Left > m.Monitor.Left || r.Top > m.Monitor.Top || r.Right < m.Monitor.Right || r.Bottom < m.Monitor.Bottom) return false;
+            StringBuilder name = new StringBuilder(64);
+            GetClassName(h, name, name.Capacity);
+            return Array.IndexOf(shell, name.ToString()) < 0;
+        }
+
+        // Looks at 48 spots spread over the window: covered if something else is on top at every one of them.
+        public static bool IsCovered(IntPtr h)
+        {
+            RECT r;
+            if (!GetWindowRect(h, out r)) return false;
+            for (int y = 0; y < 6; y++)
+                for (int x = 0; x < 8; x++)
+                {
+                    POINT p = new POINT { X = r.Left + 12 + (r.Right - r.Left - 24) * x / 7, Y = r.Top + 12 + (r.Bottom - r.Top - 24) * y / 5 };
+                    IntPtr top = WindowFromPoint(p);
+                    if (top != IntPtr.Zero && GetAncestor(top, 2) == h) return false;
+                }
+            return true;
+        }
+
         public static int FrameHeight(int dpi)
         {
             return GetSystemMetricsForDpi(SM_CYSIZEFRAME, (uint)dpi) + GetSystemMetricsForDpi(SM_CXPADDEDBORDER, (uint)dpi);
