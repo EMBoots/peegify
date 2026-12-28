@@ -125,11 +125,12 @@ async function artist(el, r, still) {
   el.innerHTML = `<header class="head">${cover(m.image, 640, 'round huge')}<div><small>Artist</small><h1>${h(m.name)}</h1>
       <p class="facts">${[m.listeners && num(m.listeners) + ' monthly listeners', h(m.genres.split(/[,|]/).slice(0, 3).join(', '))].filter(Boolean).join(' · ')}</p>
       <p class="desc">${h(m.desc)}</p></div></header>
-    <div class="tools"><button class="btn go" data-act="play">${icon('play')}Play</button><button class="btn" data-act="shuffle">${icon('shuffle')}Shuffle</button>
+    <div class="tools"><button class="btn go" data-act="play">${icon('play')}Play</button>${shuffleSwitch()}
       <button class="btn" data-act="save" data-uri="${h(r.uri)}">${icon(has ? 'check' : 'plus')}${has ? 'Following' : 'Follow'}</button></div>
     ${list.all.length ? '<h2 class="lone">Most played</h2><div class="rows" id="rows"></div>' : ''}
     ${shelf('Albums and singles', albs)}${shelf('Playlists', about.playlists.filter(p => p.name))}`;
 }
+const shuffleSwitch = () => `<button class="btn ${P.shuffle ? 'on' : ''}" data-act="shuffletoggle" aria-pressed="${P.shuffle}" title="Shuffle is ${P.shuffle ? 'on' : 'off'}">${icon('shuffle')}Shuffle</button>`;
 // ------------------------------------------------------------ the people who make playlists
 // Spotify hands Peegify a name and a picture, but no list of their playlists. So this shows the ones in your library and the ones
 // its search finds, and the whole profile is one click away in Spotify's own window.
@@ -166,7 +167,7 @@ async function listView(el, r, still) {
   el.innerHTML = `<header class="head">${cover(m?.image, 640, 'huge')}<div><small>${LABEL[k] || ''}</small><h1>${h(info.name)}</h1>
       <p class="desc">${h(info.description || m?.desc || '')}</p>
       <p class="facts"><span>${artistLinks(k === 'album' || pod ? m : { artists: m?.artists?.slice(0, 1) })}</span><span id="facts"></span></p></div></header>
-    <div class="tools"><button class="btn go" data-act="play">${icon('play')}Play</button><button class="btn" data-act="shuffle">${icon('shuffle')}Shuffle</button>
+    <div class="tools"><button class="btn go" data-act="play">${icon('play')}Play</button>${shuffleSwitch()}
       ${pod ? '' : `<button class="btn" data-act="mix" title="Plays these songs in an order where tempo and key flow from one to the next">${icon('mix')}Smooth mix</button>`}
       ${k === 'liked' || info.is_owned ? '' : `<button class="btn" data-act="save" data-uri="${h(r.uri)}">${icon(has ? 'check' : 'plus')}${has ? 'Saved' : 'Save'}</button>`}
       <button class="btn sq" data-act="listmenu" aria-label="More">${icon('more')}</button>
@@ -264,8 +265,8 @@ export async function playSmooth(uris, ctx) {
 
 // ------------------------------------------------------------ list actions
 export const ctx = () => ({ uri: list.uri, name: list.name });
-export function playShown(i, shuffle) {
-  playList(list.rows.map(t => t.uri), i, ctx(), { shuffle });
+export function playShown(i) {
+  playList(list.rows.map(t => t.uri), i, ctx());
 }
 export async function removeRow(i) {
   const t = list.rows[i], l = list;

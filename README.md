@@ -56,7 +56,7 @@ If you close Peegify instead, the update is installed the next time you start it
 - **Make it fit**: drag the borders of the library, the queue and the columns of a song list. Double-click a border to reset it.
 - **BPM, key and play counts** on every song. Click a column to sort by it.
 - **Smooth mix**: plays any playlist in an order where tempo and key flow from one song to the next.
-- **A real shuffle**: every order is equally likely, and songs by the same artist are spread out where possible.
+- **A real shuffle**: a switch, next to **Play** and in the player. Every order is equally likely, and songs by the same artist are spread out where possible.
 - **Never listened to before**: the button at the top right of the home screen unfolds a dashboard with songs, artists and albums that
   are in none of your likes, playlists, albums or followed artists. Search for an artist, or pick one of your playlists, to get music
   like that. Filter by tempo, year, popularity and mood, then play it or save it as a playlist. Know an artist already? Click the x on
@@ -82,6 +82,7 @@ If you close Peegify instead, the update is installed the next time you start it
 
 - Spotify's CLI is unreliable at starting a list at a chosen song. Peegify keeps the order itself and always has the next three songs in
   Spotify's queue. When you close Peegify it hands over the next 25, so the music carries on.
+- Playing something new clears what is left of the old list. Songs you added to the queue yourself stay and play first, as in Spotify.
 - Peegify only removes a song from a playlist when it can be sure which one it is. If a playlist has songs Spotify hides, it asks
   you to do it in the Spotify window instead.
 - Spotify often refuses to hand out your listening history. So "never listened to" means: not in your library or playlists, and not

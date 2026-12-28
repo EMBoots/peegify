@@ -30,7 +30,7 @@ export const repaint = () => { painted = '-'; track(); };
 function state() {
   document.body.classList.toggle('playing', P.playing);
   $$('[data-act=toggle]').forEach(b => { if (b.dataset.on !== String(P.playing)) { b.dataset.on = P.playing; b.innerHTML = icon(P.playing ? 'pause' : 'play'); b.setAttribute('aria-label', P.playing ? 'Pause' : 'Play'); } });
-  $$('[data-act=shuffletoggle]').forEach(b => { b.classList.toggle('on', P.shuffle); b.title = P.shuffle ? 'Shuffle is on' : 'Shuffle is off'; });
+  $$('[data-act=shuffletoggle]').forEach(b => { b.classList.toggle('on', P.shuffle); b.setAttribute('aria-pressed', P.shuffle); b.title = P.shuffle ? 'Shuffle is on' : 'Shuffle is off'; });
   $$('[data-act=repeat]').forEach(b => { b.classList.toggle('on', P.repeat !== 'off'); b.classList.toggle('one', P.repeat === 'track'); b.title = REPEAT[P.repeat]; });
   clock();
 }

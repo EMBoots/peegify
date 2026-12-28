@@ -119,7 +119,7 @@ export function discover(el) {
   el.innerHTML = `<div class="disco"><header><div><h1 id="dtitle"></h1><p id="dsub"></p></div><button class="btn sq" data-act="discoclose" title="Close (Esc)" aria-label="Close">${icon('x')}</button></header>
     <div class="d-find"><div id="dseed" hidden></div><label class="find">${icon('search')}<input id="dq" placeholder="Music like an artist, or like one of your playlists" spellcheck="false" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="dhits"></label><div id="dhits" role="listbox" hidden></div></div>
     <div class="d-bar"><div id="dmodes">${Object.entries(MODES).map(([k, n]) => `<button data-act="dmode" data-m="${k}">${n}</button>`).join('')}</div><div id="dfilters"></div>
-      <div id="dtools"><button class="btn go" data-act="dplay" data-i="0">${icon('play')}Play all</button><button class="btn" data-act="dsave">${icon('plus')}Save as playlist</button></div></div>
+      <div id="dtools"><button class="btn go" data-act="dplay" data-i="-1">${icon('play')}Play all</button><button class="btn" data-act="dsave">${icon('plus')}Save as playlist</button></div></div>
     <div id="dout"></div></div>`;
   const q = $('#dq');
   q.addEventListener('input', suggest); q.addEventListener('focus', suggest);
@@ -190,7 +190,7 @@ export function pickFilter(el) {
 export const more = () => { S.count += PAGE; draw(); };
 export const further = () => { S.want = results().length + page(); S.count = S.want; S.tired = false; draw(); };
 const label = () => S.seed ? 'Like ' + S.seed.name : 'Never listened to before';
-export const play = i => playList((S.mode === 'songs' ? results() : []).map(s => s.uri), i, { uri: '', name: label() }, { shuffle: false });
+export const play = i => playList((S.mode === 'songs' ? results() : []).map(s => s.uri), i, { uri: '', name: label() });
 export function saveList() {               // everything that fits the filters, like Play all, not only what is on screen
   const songs = results();
   // what you saved is not new anymore, so the next set can come

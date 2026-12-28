@@ -48,8 +48,8 @@ function thingMenu(x, y, uri, name) {
   if (isUser(uri)) { menu(x, y, [{ label: 'Open in a new tab', icon: 'plus', run: () => V.open(uri, true) }, { label: 'Full profile in Spotify', icon: 'max', run: () => profile(uri).catch(bad) }, { label: 'Copy link', icon: 'mini', run: () => copy(uri) }]); return; }
   const k = kind(uri);
   menu(x, y, [
-    k !== 'artist' && { label: 'Play', icon: 'play', run: () => playUri(uri, name, false).catch(bad) },
-    k !== 'artist' && { label: 'Shuffle', icon: 'shuffle', run: () => playUri(uri, name, true).catch(bad) },
+    k !== 'artist' && { label: 'Play', icon: 'play', run: () => playUri(uri, name).catch(bad) },
+    k !== 'artist' && { label: 'Play shuffled', icon: 'shuffle', run: () => playUri(uri, name, true).catch(bad) },
     ['playlist', 'album', 'liked'].includes(k) && { label: 'Smooth mix', icon: 'mix', run: () => everything(uri).then(u => V.playSmooth(u, { uri, name })).catch(bad) },
     ['artist', 'playlist', 'liked'].includes(k) && { label: 'Find music like this', icon: 'compass', run: () => disco.pickSeed(uri, name) },
     { label: 'Open in a new tab', icon: 'plus', run: () => V.open(uri, true) },
@@ -98,7 +98,7 @@ const acts = {
   open: (el, e) => { if (e.ctrlKey) V.open(el.dataset.uri, true); else leave(el.dataset.uri); },
   home: () => { stage(false); V.open('home'); },
   tab: el => V.pickTab(+el.dataset.i), closetab: el => V.closeTab(+el.dataset.i), newtab: () => V.newTab(), back: () => V.go(-1), fwd: () => V.go(1), reload: () => V.render(),
-  play: () => V.playShown(0), shuffle: () => V.playShown(-1, true), row: el => clickRow(+el.dataset.i),
+  play: () => V.playShown(-1), row: el => clickRow(+el.dataset.i),
   mix: () => V.playSmooth(V.list.rows.map(t => t.uri), V.ctx()).catch(bad),
   profile: el => profile(el.dataset.uri).catch(bad),
   sort: el => V.sortBy(el.dataset.s), save: el => V.toggleSaved(el.dataset.uri).catch(bad),
