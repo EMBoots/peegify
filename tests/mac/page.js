@@ -16,6 +16,11 @@ await check('the library is there', await until(() => document.querySelectorAll(
 const w = await call('test.window');
 await check('window buttons sit in the top bar, left of the logo', Math.abs(w.closeY - 25) < 3 && w.closeX + 50 < $('.logo').getBoundingClientRect().left, w);
 await nap(1200); await shot('home');
+// the stand-in is an app with a window and a Dock icon, like Spotify. The Dock cannot always be read, macOS's own word has to do then
+// macOS calls an app without a Dock icon never hidden, so what counts is whether a window of it is on the screen
+const gone = s => s.running && !s.icon && !s.windows;
+const dock = async (name, want) => { let s; await check(name, await until(async () => { s = await call('test.spotify'); return want(s) && (s.dock === 'unreadable' || s.dock === (s.icon ? 'yes' : 'no')); }, 12000), s); return s; };
+await call('test.say', 'the Dock says: ' + (await dock('Peegify starts Spotify hidden and without a Dock icon', gone)).dock);
 
 await click('#sidelist .li[data-uri*="playlist:p1"]');
 await check('a click opens a playlist', await until(() => document.querySelectorAll('#view .row').length > 5), text('#view h1'));
@@ -61,4 +66,15 @@ await check('the picture for a playlist is kept', /cover\.jpg$/.test(await call(
 await check('settings stay', JSON.parse(localStorage.getItem('peegify')).drawer === 'queue');
 await check('the cache works', await new Promise(r => { const q = indexedDB.open('peegify'); q.onsuccess = () => { const a = q.result.transaction('meta').objectStore('meta').count(); a.onsuccess = () => r(a.result > 0); }; q.onerror = () => r(false); }));
 await check('the page can talk to nobody it should not', await fetch('https://example.com').then(() => false, () => true));
+
+const labels = async () => { await click('.logo'); await until(() => $('.mp-item')); const t = [...document.querySelectorAll('.mp-item')].map(b => b.textContent).join(); await key('\u001b', 53); await nap(200); return t; };
+await check('nothing to take out of the Dock', !/out of the Dock/.test(await labels()));
+await call('spotify.show'); await dock('opening Spotify makes it a normal app', s => s.active && !s.hidden && s.icon && s.windows === 1);
+await call('test.front'); await nap(1500); await dock('which stays open next to Peegify', s => !s.active && !s.hidden && s.icon);
+await call('test.spotify.hide'); await check('the menu offers to take it out of the Dock', /Take Spotify out of the Dock/.test(await labels()), await labels());
+await call('spotify.restart'); await nap(4500); await dock('a restart takes it out, and its late window stays away', gone);
+await call('spotify.tuck', false, true); await call('spotify.restart'); await dock('with the setting off it starts as a normal app', s => s.running && !s.hidden && s.icon && s.windows === 1);
+await call('spotify.tuck', true, true); await call('spotify.restart'); await dock('and with it on again it does not', gone);
+const stray = (await call('test.spotify')).stray; await call('test.spotify.bare');
+await dock('a window that shows up without an icon is put away, and the icon comes back', s => !stray && s.stray && s.icon && s.hidden && !s.windows);
 await check('no errors in the page', !errors.length, errors);

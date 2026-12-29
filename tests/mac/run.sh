@@ -5,10 +5,15 @@ cd "$(dirname "$0")/../.."
 ./build-mac.sh --test || exit 1
 t=$PWD/dist/test; rm -rf "$t/data" "$t/shots" "$t/Fake.app"; mkdir -p "$t/data" "$t/shots" "$t/Fake.app/Contents/MacOS"
 cp tests/mac/spotify_cli "$t/Fake.app/Contents/MacOS/"; chmod +x "$t/Fake.app/Contents/MacOS/spotify_cli"
+swiftc tests/mac/standin.swift -o "$t/Fake.app/Contents/MacOS/standin" || exit 1
+plutil -create xml1 "$t/Fake.app/Contents/Info.plist"
+for kv in CFBundleIdentifier=com.emboots.standin CFBundleName=Stand-in CFBundleExecutable=standin CFBundlePackageType=APPL CFBundleVersion=1; do
+  plutil -insert "${kv%%=*}" -string "${kv#*=}" "$t/Fake.app/Contents/Info.plist"; done
+trap 'pkill -x standin' EXIT
 { echo "const SHOTS = '$t/shots';"; cat tests/mac/page.js; } > "$t/page.js"
 PEEGIFY_DATA="$t/data" PEEGIFY_SPOTIFY="$t/Fake.app" PEEGIFY_TEST="$t/page.js" "$t/Peegify.app/Contents/MacOS/Peegify" > "$t/out.txt" 2>&1 & app=$!
-for _ in $(seq 1 150); do kill -0 $app 2>/dev/null || break; sleep 1; done
-kill $app 2>/dev/null && echo "FAIL it was still running after 150 seconds" >> "$t/out.txt"
+for _ in $(seq 1 210); do kill -0 $app 2>/dev/null || break; sleep 1; done
+kill $app 2>/dev/null && echo "FAIL it was still running after 210 seconds" >> "$t/out.txt"
 
 # no Spotify at all, and a Spotify that its own tool cannot reach
 start() { PEEGIFY_DATA="$t/data" PEEGIFY_SPOTIFY="$1" PEEGIFY_TEST="$t/start.js" "$t/Peegify.app/Contents/MacOS/Peegify" 2>&1 & wait $!; }
