@@ -40,12 +40,10 @@ Uninstalling Peegify never touches Spotify. It asks whether to also delete Peegi
 
 ## On a Mac
 
-**Not released yet.** The Mac version is new and has only run against a stand-in for Spotify. Builds to try are attached to the runs of the
-[Mac workflow](https://github.com/EMBoots/peegify/actions/workflows/mac.yml) as **Peegify-mac**.
-
 You need macOS 13 or newer, on Apple silicon or Intel, and the Spotify app from spotify.com, signed in.
 
-1. Unzip it and drag **Peegify** into **Applications**.
+1. Download `Peegify-<version>-mac.zip` from the [latest release](https://github.com/EMBoots/peegify/releases/latest), unzip it, and drag
+   **Peegify** into **Applications**.
 2. Open it. Peegify has no paid Apple signature, so macOS stops it the first time. Go to **System Settings → Privacy & Security**, scroll
    down, and click **Open Anyway**.
 3. macOS asks whether Peegify may control Spotify. That tells it where in the song you are, and whether shuffle and repeat are on. Without
@@ -141,7 +139,7 @@ git tag v<version>
 git push origin v<version>
 ```
 
-GitHub Actions builds the installer, tries it, and publishes the release. Every installed Peegify offers it within 6 hours.
+GitHub Actions builds and tries the Windows installer and the Mac app, and publishes them together. Every installed Peegify offers it within 6 hours.
 
 ## Files
 

@@ -1,10 +1,13 @@
-# Builds and tests Peegify for Mac. The finished app is attached to each run as an artifact.
+# Builds and tests Peegify for Mac. The finished app is attached to each run as an artifact. release.yml uses this too.
 name: Mac
 
 on:
   push:
     branches: [macos]
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      os: { type: string, description: "The runners to test on, as a JSON list" }
 
 permissions:
   contents: read
@@ -14,7 +17,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15, macos-15-intel]      # Apple silicon and Intel
+        os: ${{ fromJSON(inputs.os || '["macos-15", "macos-15-intel"]') }}      # Apple silicon and Intel
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
