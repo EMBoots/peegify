@@ -1,0 +1,52 @@
+#!/usr/bin/env python3
+# A stand-in for Spotify's control tool, for tests on a Mac that has no Spotify. Every name in here is made up.
+import fcntl, json, os, subprocess, sys
+folder = os.environ['PEEGIFY_DATA']; file = folder + '/fake.json'
+a = [x for i, x in enumerate(sys.argv[1:]) if x != '--format' and (i == 0 or sys.argv[i] != '--format')]
+lock = open(folder + '/fake.lock', 'w'); fcntl.flock(lock, fcntl.LOCK_EX)
+s = json.load(open(file)) if os.path.exists(file) else {'cur': None, 'q': [], 'on': False, 'pos': 0, 'liked': [], 'log': []}
+WORDS = ['Amber', 'Bicycle', 'Copper', 'Daylight', 'Echo', 'Feather', 'Gravel', 'Harbor', 'Island', 'Jupiter', 'Kettle', 'Lantern']
+def num(u): return int(''.join(c for c in u if c.isdigit()) or 0)
+def name(u):
+    k = u.split(':')[1]; w = WORDS[num(u) % 12]
+    return {'track': f'{w} Road {num(u)}', 'playlist': f'{w} mix', 'album': f'{w} Season', 'artist': f'The {w}s'}.get(k, w)
+def track(n): return f'spotify:track:t{n}'
+def out(x): print(json.dumps(x))
+def entity(u):
+    k = u.split(':')[1]
+    e = {'uri': u, 'type': k, 'name': name(u), 'description': '', 'image_url': f'https://picsum.photos/seed/{WORDS[num(u) % 12]}/300', 'contributors': [], 'metadata': []}
+    if k in ('track', 'album'): e['contributors'] = [{'name': name(f'spotify:artist:r{num(u) % 7}'), 'uri': f'spotify:artist:r{num(u) % 7}'}]
+    if k == 'track':
+        e['parent'] = {'uri': f'spotify:album:a{num(u) % 5}', 'name': name(f'spotify:album:a{num(u) % 5}')}
+        e['metadata'] = [{'field': 'duration', 'value': '200000'}, {'field': 'total_plays', 'value': '123456'}, {'field': 'formats', 'value': 'LOSSLESS'}]
+    return e
+def announce():
+    c = s['cur']; info = {'Player State': 'Playing' if s['on'] else 'Paused', 'Name': name(c), 'Artist': name(f'spotify:artist:r{num(c) % 7}'), 'Album': 'Season', 'Duration': 200000, 'Playback Position': s['pos'] / 1000, 'Track ID': c}
+    subprocess.run(['osascript', '-l', 'JavaScript', '-e', 'ObjC.import("Foundation"); $.NSDistributedNotificationCenter.defaultCenter.postNotificationNameObjectUserInfoDeliverImmediately("com.spotify.client.PlaybackStateChanged", $(), $(' + json.dumps(info) + '), true)'], capture_output=True)
+c = a[0]; sub = a[1] if len(a) > 1 else ''; tell = False
+if c not in ('status', 'me', 'lookup', 'search', 'now-playing', 'devices', 'history'): s['log'].append(' '.join(a)[:80])
+if c == 'status' and os.environ.get('FAKE_LOST'): print('Failed to connect to Spotify desktop client: client connection failed', file=sys.stderr); sys.exit(1)
+if c == 'status': out({'running': True, 'logged_in': True})
+elif c == 'me': out({'username': 'tester', 'display_name': 'Tester'})
+elif c == 'lookup': out({'entities': [entity(u) for u in a[1:] if u.startswith('spotify:') and u.split(':')[1] in ('track', 'album', 'artist', 'playlist')]})
+elif c == 'library' and sub == 'list': i = [{'uri': f'spotify:playlist:p{n}', 'name': name(f'spotify:playlist:p{n}'), 'type': 'playlist', 'artists': []} for n in range(8)] + [{'uri': f'spotify:album:a{n}', 'name': name(f'spotify:album:a{n}'), 'type': 'album', 'artists': ['The Echos']} for n in range(5)]; out({'items': i, 'total': len(i), 'has_more': False})
+elif c == 'library' and sub == 'contains': out({'contains': {u: u in s['liked'] for u in a[2:]}})
+elif c == 'library': s['liked'] = s['liked'] + a[2:] if sub == 'add' else [u for u in s['liked'] if u not in a[2:]]
+elif c == 'folder' and sub == 'list': out({'items': [{'uri': f'spotify:playlist:p{n}', 'name': name(f'spotify:playlist:p{n}'), 'type': 'playlist', 'depth': 1} for n in range(8)], 'total_items': 8})
+elif c == 'playlist' and sub == 'get':
+    n = num(a[2]); t = [{'type': 'track', 'uri': track(n * 100 + i), 'name': name(track(n * 100 + i)), 'artists': ['The Echos'], 'album': 'Season', 'position': i} for i in range(30)]
+    out({'uri': a[2], 'name': name(a[2]) if ':collection' not in a[2] else 'Liked Songs', 'description': '', 'owner': 'tester', 'is_owned': True, 'track_count': 30, 'tracks': t})
+elif c == 'search': out({'artists': [{'uri': f'spotify:artist:r{n}', 'name': name(f'spotify:artist:r{n}'), 'image': ''} for n in range(4)], 'tracks': [{'uri': track(n), 'name': name(track(n)), 'artists': ['The Echos'], 'album': 'Season', 'image': ''} for n in range(6)], 'albums': [], 'playlists': []})
+elif c == 'devices': out({'devices': [{'device_id': 'x', 'name': 'Test Mac', 'type': 'computer', 'is_active': True, 'is_self': True, 'volume': 50, 'capabilities': {}}]})
+elif c == 'queue' and sub == 'list': out({'currently_playing': s['cur'] and {'uri': s['cur'], 'name': name(s['cur']), 'artist': 'The Echos', 'provider': 'context'}, 'next_tracks': [{'uri': u, 'name': name(u), 'artist': 'The Echos', 'provider': 'queue'} for u in s['q']]})
+elif c == 'queue' and sub == 'add': s['q'].append(a[2])
+elif c == 'queue' and sub == 'remove': s['q'].pop(int(a[2]))
+elif c == 'now-playing': out({'currently_playing': s['cur'] and {'uri': s['cur'], 'description': '', 'context_description': '', 'is_playing': s['on']}})
+elif c == 'play': tell = True; s['on'] = True; s['cur'] = sub or s['cur']; s['pos'] = 0 if sub else s['pos']
+elif c == 'pause': tell = True; s['on'] = False
+elif c == 'next': tell = True; s['pos'] = 0; s['cur'] = s['q'].pop(0) if s['q'] else s['cur']
+elif c == 'seek': s['pos'] = int(sub)
+elif c == 'history': print('no', file=sys.stderr); sys.exit(1)
+json.dump(s, open(file, 'w'))
+fcntl.flock(lock, fcntl.LOCK_UN)
+if tell and s['cur']: announce()

@@ -38,6 +38,23 @@ button should minimize the Spotify window**, so closing its window does not stop
 
 Uninstalling Peegify never touches Spotify. It asks whether to also delete Peegify's settings.
 
+## On a Mac
+
+**Not released yet.** The Mac version is new and has only run against a stand-in for Spotify. Builds to try are attached to the runs of the
+[Mac workflow](https://github.com/EMBoots/peegify/actions/workflows/mac.yml) as **Peegify-mac**.
+
+You need macOS 13 or newer, on Apple silicon or Intel, and the Spotify app from spotify.com, signed in.
+
+1. Unzip it and drag **Peegify** into **Applications**.
+2. Open it. Peegify has no paid Apple signature, so macOS stops it the first time. Go to **System Settings → Privacy & Security**, scroll
+   down, and click **Open Anyway**.
+3. macOS asks whether Peegify may control Spotify. That tells it where in the song you are, and whether shuffle and repeat are on. Without
+   it the rest still works.
+
+What is different there: ⌘ does what Ctrl does on Windows, and `K` plays and pauses. The red button only puts the window away, the Dock icon
+brings it back, and ⌘Q quits. Spotify's window is hidden, but its Dock icon stays, because Peegify does not change Spotify.
+Settings are in `~/Library/Application Support/Peegify` and the web view's own storage.
+
 ## Updates
 
 Updates work like Peeg Browser's. Peegify checks this repo's releases shortly after it starts and then every 6 hours. When there is
@@ -107,6 +124,14 @@ If you close Peegify instead, the update is installed the next time you start it
 This makes `dist\Peegify\Peegify.exe` with the C# compiler that is part of Windows, so there is nothing to install. Close that copy
 of Peegify before you rebuild. `.\test.ps1` runs the tests (needs Node). A copy you built yourself does not update itself.
 
+On a Mac, with Xcode's command line tools:
+
+```
+./build-mac.sh
+```
+
+This makes `dist/Peegify.app`, and `./tests/mac/run.sh` runs the tests, without needing Spotify.
+
 ### Publishing a release
 
 Bump `Version` in `src/host/Program.cs`, commit and push, then tag:
@@ -123,6 +148,7 @@ GitHub Actions builds the installer, tries it, and publishes the release. Every 
 | | |
 |---|---|
 | `src/host` | The window (C#, WebView2): runs the CLI and listens to the media session |
+| `src/mac`, `tests/mac` | The same for Mac (Swift, WebKit), and its tests with a stand-in for Spotify |
 | `src/ui` | Everything you see: plain HTML, CSS and JavaScript, no build step. Colors are at the top of `css/peegify.css` |
 | `src/ui/js/player.js` | Playback and the queue |
 | `src/ui/js/home.js`, `discover.js` | The home screen, and the dashboard for new music |

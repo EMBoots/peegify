@@ -6,7 +6,7 @@ import { colorsOf } from './fx.js';
 import { fit, home } from './home.js';
 import { P, playList, playTrack } from './player.js';
 import { liked, save, settings } from './store.js';
-import { $, h, icon, num, span, time, toast } from './ui.js';
+import { $, h, icon, mac, num, span, time, toast } from './ui.js';
 
 const ROW = 54;
 let tabs = [{ hist: [{ v: 'home' }], at: 0 }], active = 0, shown = 0;
@@ -58,7 +58,7 @@ export function drawTabs() {
     const r = route(t), m = meta.get(r.uri);
     const pic = r.v === 'home' ? icon('home') : r.v === 'discover' ? icon('compass') : r.v === 'library' ? icon('disc') : cover(m?.image, 64, ['artist', 'person'].includes(r.v) ? 'round' : '');
     return `<div class="tab ${i === active ? 'on' : ''}" data-act="tab" data-i="${i}" role="tab" aria-selected="${i === active}" title="${h(titleOf(r))}">${pic}<span>${h(titleOf(r))}</span><button data-act="closetab" data-i="${i}" aria-label="Close tab">${icon('x')}</button></div>`;
-  }).join('') + `<button class="ib" data-act="newtab" title="New tab (Ctrl+T)" aria-label="New tab">${icon('plus')}</button>`;
+  }).join('') + `<button class="ib" data-act="newtab" title="New tab (${mac ? '⌘T' : 'Ctrl+T'})" aria-label="New tab">${icon('plus')}</button>`;
   const t = tabs[active];
   $('#back').disabled = !t.at; $('#fwd').disabled = t.at >= t.hist.length - 1;
   $('#tabs .on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });

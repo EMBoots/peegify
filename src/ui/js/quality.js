@@ -2,12 +2,12 @@
 // and what each device can play, and its settings file on this PC has the streaming quality you picked. The lowest of the three is what you get.
 import { kind, meta } from './data.js';
 import { P } from './player.js';
-import { $$ } from './ui.js';
+import { $$, pc } from './ui.js';
 
 const LEVELS = [null, ['24 kbps', 'Low'], ['96 kbps', 'Normal'], ['160 kbps', 'High'], ['320 kbps', 'Very high'], ['Lossless', 'Lossless']];
 const DEVICE = { low: 1, normal: 2, high: 3, very_high: 4, hifi: 5, hifi_24: 5 };
 export function qualityOf(uri, m, device, setting) {
-  if (kind(uri) === 'local') return { text: 'Local file', tip: 'This song is a file on your PC' };
+  if (kind(uri) === 'local') return { text: 'Local file', tip: 'This song is a file on your ' + pc };
   if (kind(uri) !== 'track' || !m) return null;
   const can = device?.capabilities || {}, top = can.supports_hifi?.fully_supported === false ? 4 : 5;
   const plays = Math.min(DEVICE[can.supported_audio_quality] || 5, top), best = Math.min(m.lossless ? 5 : 4, plays);

@@ -3,7 +3,7 @@ import { cliJson } from './bridge.js';
 import { details, kind, library, meta } from './data.js';
 import { stage } from './panels.js';
 import { enqueue, playTrack } from './player.js';
-import { $, $$, h, icon, toast } from './ui.js';
+import { $, $$, h, held, icon, toast } from './ui.js';
 import { cover, open } from './views.js';
 
 const TYPES = [['', 'All'], ['track', 'Songs'], ['album', 'Albums'], ['artist', 'Artists'], ['playlist', 'Playlists'], ['show', 'Podcasts'], ['episode', 'Episodes']];
@@ -78,7 +78,7 @@ function draw(groups, q, busy, keep) {
     }).join('')).join('') || (busy ? '' : `<p class="none">Nothing found for “${h(q)}”</p>`)) + (busy ? '<div class="wait small"><i></i><i></i><i></i></div>' : '');
   $$('.hit').forEach(e => {
     e.onpointermove = () => { if (sel !== +e.dataset.n) mark(+e.dataset.n); };
-    e.onclick = ev => pick(+e.dataset.n, ev.shiftKey, ev.ctrlKey);
+    e.onclick = ev => pick(+e.dataset.n, ev.shiftKey, held(ev));
     e.onauxclick = ev => { if (ev.button === 1) pick(+e.dataset.n, false, true); };
   });
 }
@@ -98,7 +98,7 @@ function pick(i, queue, tab) {
 function keys(e) {
   if (e.key === ' ' && e.repeat && !e.target.value.trim()) e.preventDefault();      // still holding the Space that opened this
   if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (items.length) mark(sel + (e.key === 'ArrowDown' ? 1 : -1), true); }
-  else if (e.key === 'Enter') { e.preventDefault(); pick(sel, e.shiftKey, e.ctrlKey); }
+  else if (e.key === 'Enter') { e.preventDefault(); pick(sel, e.shiftKey, held(e)); }
   else if (e.key === 'Tab') { e.preventDefault(); const i = TYPES.findIndex(t => t[0] === type); type = TYPES[(i + (e.shiftKey ? -1 : 1) + TYPES.length) % TYPES.length][0]; ask(); }
   else if (e.key === 'Escape') { e.preventDefault(); hide(); }
   e.stopPropagation();

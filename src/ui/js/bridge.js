@@ -1,4 +1,4 @@
-// The page's line to Peegify.exe: call() asks it to do something, on() hears what it pushes.
+// The page's line to the Peegify app: call() asks it to do something, on() hears what it pushes.
 const host = window.chrome?.webview;
 const waiting = new Map(), listeners = {};
 let last = 0;
@@ -13,7 +13,7 @@ host?.addEventListener('message', ({ data }) => {
 
 export const on = (event, fn) => { (listeners[event] ||= []).push(fn); };
 export const call = (method, ...args) => new Promise((ok, no) => {
-  if (!host) { no(new Error('Open this page with Peegify.exe')); return; }
+  if (!host) { no(new Error('Open this page with Peegify')); return; }
   const id = ++last;
   waiting.set(id, { ok, no });
   host.postMessage({ id, method, args });

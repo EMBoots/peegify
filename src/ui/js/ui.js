@@ -1,6 +1,10 @@
 // Small shared pieces: escaping, icons, menus, toasts, formatting.
 export const $ = (s, el = document) => el.querySelector(s);
 export const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+// The same page runs on Windows and on a Mac. There, ⌘ does what Ctrl does here, and the window has macOS's own buttons.
+export const mac = /Mac/.test(navigator.platform), pc = mac ? 'Mac' : 'PC';
+export const held = e => mac ? e.metaKey : e.ctrlKey;
+document.documentElement.toggleAttribute('data-mac', mac);
 const map = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 export const h = s => String(s ?? '').replace(/[&<>"']/g, c => map[c]);
 

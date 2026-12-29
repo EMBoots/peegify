@@ -1,0 +1,61 @@
+# Builds and tests Peegify for Mac. The finished app is attached to each run as an artifact.
+name: Mac
+
+on:
+  push:
+    branches: [macos]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-15-intel]      # Apple silicon and Intel
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Test
+        run: |
+          set +e
+          ./tests/mac/run.sh > run.txt 2>&1; code=$?
+          cat run.txt
+          # shown on the run's page, so that nobody has to dig through the log
+          grep -E '^FAIL|error:|^END' run.txt | head -9 | while IFS= read -r l; do echo "::notice::$l"; done
+          tail -c 3000 run.txt | perl -0pe 's/%/%25/g; s/\r?\n/%0A/g; s/^/::notice title=end of the log::/'; echo
+          exit $code
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pictures-${{ matrix.os }}
+          path: dist/test/shots
+
+  build:
+    runs-on: macos-15-intel
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Build
+        run: ./build-mac.sh
+
+      # unpacked from the download it still has to be whole, and to start and stay open
+      - name: Try the download
+        run: |
+          mkdir try && ditto -x -k dist/Peegify-*-mac.zip try
+          codesign --verify --deep --strict try/Peegify.app
+          lipo -archs try/Peegify.app/Contents/MacOS/Peegify
+          open try/Peegify.app; sleep 8; pgrep -x Peegify; osascript -e 'quit app id "com.emboots.peegify"' || pkill -x Peegify
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Peegify-mac
+          path: |
+            dist/Peegify-*-mac.zip
+            dist/SHA256SUMS-mac.txt

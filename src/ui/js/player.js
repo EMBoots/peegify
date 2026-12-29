@@ -1,4 +1,4 @@
-// Playback. Windows' media session says what is playing and where; Spotify's CLI does the rest.
+// Playback. Windows' media session (on a Mac, Spotify's own announcements) says what is playing and where; Spotify's CLI does the rest.
 //
 // The CLI's own "play this list" cannot start at song 7, sometimes does not start at song 1 either, and can throw away your queue
 // (all seen on 1.3.14). So Peegify keeps the order itself (the "flow"): it plays one song and always has the next few waiting in
@@ -6,7 +6,7 @@
 import { call, cli, cliJson, on } from './bridge.js';
 import { detail, details, kind, meta, tracksOf } from './data.js';
 import { save, settings } from './store.js';
-import { toast } from './ui.js';
+import { pc, toast } from './ui.js';
 
 export const P = { uri: '', name: '', artist: '', playing: false, duration: 0, shuffle: settings.shuffle, repeat: 'off', volume: 50, setting: -1, devices: [], next: [], context: null, liked: false, live: false, ready: false };
 export const flow = { on: false, list: [], natural: [], idx: 0, fed: 0, ctx: null, shuffle: false, seen: false, since: 0, gen: 0 };
@@ -256,7 +256,7 @@ export function remember(ctx) {
 }
 
 // ------------------------------------------------------------ transport
-const media = async (what, value) => { if (!(await call('media', what, value ?? 0))) throw new Error('Spotify is not playing on this PC right now'); };
+const media = async (what, value) => { if (!(await call('media', what, value ?? 0))) throw new Error('Spotify is not playing on this ' + pc + ' right now'); };
 const quiet = p => p.catch(e => toast(e.message, 'bad'));
 
 export function toggle() {

@@ -14,12 +14,12 @@ import * as spot from './spotlight.js';
 import { save, settings } from './store.js';
 import { startTabDrag } from './tabs.js';
 import { checkNow, startUpdates, updateClick, updates } from './updates.js';
-import { $, $$, closeMenu, h, icon, menu, toast } from './ui.js';
+import { $, $$, closeMenu, h, held, icon, mac, menu, pc, toast } from './ui.js';
 import * as V from './views.js';
 
 const bad = e => toast(e.message, 'bad');
 const link = uri => { const [, t, id] = uri.split(':'); return `https://open.spotify.com/${t}/${id}`; };
-const copy = uri => navigator.clipboard.writeText(link(uri)).then(() => toast('Link copied'), bad);
+const copy = uri => (mac ? call('copy', link(uri)) : navigator.clipboard.writeText(link(uri))).then(() => toast('Link copied'), bad);
 const everything = async uri => (await tracksOf(uri)).tracks.map(t => t.uri);
 
 // ------------------------------------------------------------ menus
@@ -43,7 +43,8 @@ const askFolder = (uri, name) => spot.confirm(`Delete the folder “${name}”?`
 const removal = (uri, name) => owned(uri) ? { label: 'Delete playlist', icon: 'trash', run: () => askDelete(uri, name) }
   : library.items.some(i => i.uri === uri) && { label: 'Remove from your library', icon: 'trash', run: () => V.toggleSaved(uri).catch(bad) };
 // goes to the page first, so the window opens on it
-const profile = async uri => { await cli('navigate', uri); await cli('open'); };
+const showSpotify = () => mac ? call('spotify.show') : cli('open');
+const profile = async uri => { await cli('navigate', uri); await showSpotify(); };
 function thingMenu(x, y, uri, name) {
   if (isUser(uri)) { menu(x, y, [{ label: 'Open in a new tab', icon: 'plus', run: () => V.open(uri, true) }, { label: 'Full profile in Spotify', icon: 'max', run: () => profile(uri).catch(bad) }, { label: 'Copy link', icon: 'mini', run: () => copy(uri) }]); return; }
   const k = kind(uri);
@@ -68,11 +69,11 @@ function settingsMenu(x, y) {
     '-',
     { label: 'Lyrics from lrclib.net', on: settings.lyrics, run: flip('lyrics', lyrics.loadLyrics) },
     '-',
-    { label: 'Keep Spotify off the taskbar', on: settings.tuck, run: flip('tuck', () => call('spotify.tuck', settings.tuck)) },
+    { label: mac ? 'Keep Spotify hidden' : 'Keep Spotify off the taskbar', on: settings.tuck, run: flip('tuck', () => call('spotify.tuck', settings.tuck)) },
     '-',
     { label: 'New playlist', icon: 'plus', run: () => newPlaylist() },
     { label: 'Reload library', icon: 'repeat', run: () => refreshLibrary().then(() => toast('Library is up to date'), bad) },
-    { label: 'Show the Spotify window', icon: 'max', run: () => cli('open').catch(bad) },
+    { label: 'Show the Spotify window', icon: 'max', run: () => showSpotify().catch(bad) },
     { label: 'Keyboard shortcuts', icon: 'more', sc: '?', run: help },
     '-',
     { label: updates.installed ? 'Check for updates' : 'Open the releases page', icon: 'next', sc: updates.version, run: checkNow },
@@ -81,11 +82,14 @@ function settingsMenu(x, y) {
 async function devicesMenu(el) {
   const r = el.getBoundingClientRect();
   await loadDevices().catch(bad);
-  menu(r.left - 60, r.top - 8, [{ head: 'Play on' }, ...P.devices.map(d => ({ label: d.is_self ? `This PC (${d.name})` : d.name, on: d.is_active, run: () => moveTo(d) }))], { up: true });
+  menu(r.left - 60, r.top - 8, [{ head: 'Play on' }, ...P.devices.map(d => ({ label: d.is_self ? `This ${pc} (${d.name})` : d.name, on: d.is_active, run: () => moveTo(d) }))], { up: true });
 }
 function help() {
   const k = [['Space', 'Search'], ['K  or  Ctrl Space', 'Play or pause'], ['Ctrl → / ←', 'Next / previous song'], ['Ctrl ↑ / ↓', 'Volume'], ['→ / ←', 'Skip 5 seconds'], ['F', 'Stage'], ['Q', 'Queue'], ['L', 'Lyrics'], ['M', 'Mini player'], ['S', 'Shuffle'],
     ['Ctrl T / Ctrl W', 'New tab / close tab'], ['Ctrl Tab', 'Next tab'], ['Ctrl Shift PgUp / PgDn', 'Move the tab'], ['Alt ← / →', 'Back / forward'], ['Middle click', 'Open in a new tab']];
+  if (mac) for (const x of k) {
+    if (x[1] === 'Play or pause') x[0] = 'K'; else if (x[1] !== 'Next tab') x[0] = x[0].replace(/Ctrl Shift /, '⇧⌘ ').replace(/Ctrl /g, '⌘').replace('Alt ', '⌥');
+  }
   const el = $('#spot');
   el.hidden = false; el.onpointerdown = e => { if (e.target === el) spot.hide(); };
   el.innerHTML = `<div class="spot help" role="dialog" aria-label="Keyboard shortcuts"><h2>Keyboard shortcuts</h2>${k.map(([a, b]) => `<div><kbd>${h(a)}</kbd><span>${h(b)}</span></div>`).join('')}</div>`;
@@ -95,7 +99,7 @@ const leave = uri => { stage(false); if (document.body.classList.contains('mini'
 
 // ------------------------------------------------------------ what a click does, by data-act
 const acts = {
-  open: (el, e) => { if (e.ctrlKey) V.open(el.dataset.uri, true); else leave(el.dataset.uri); },
+  open: (el, e) => { if (held(e)) V.open(el.dataset.uri, true); else leave(el.dataset.uri); },
   home: () => { stage(false); V.open('home'); },
   tab: el => V.pickTab(+el.dataset.i), closetab: el => V.closeTab(+el.dataset.i), newtab: () => V.newTab(), back: () => V.go(-1), fwd: () => V.go(1), reload: () => V.render(),
   play: () => V.playShown(-1), row: el => clickRow(+el.dataset.i),
@@ -170,14 +174,14 @@ let walking = false;
 addEventListener('pointerdown', () => { walking = false; }, true);
 addEventListener('keydown', e => {
   if (e.key === 'Tab' && !e.ctrlKey) walking = true;
-  const typing = e.target.matches('input:not([type=range]), textarea, [contenteditable=plaintext-only]'), c = e.ctrlKey, k = e.key.toLowerCase();
+  const typing = e.target.matches('input:not([type=range]), textarea, [contenteditable=plaintext-only]'), c = held(e), k = e.key.toLowerCase();
   const did = fn => { e.preventDefault(); fn(); };
   if ($('#splash:not(.done)')) return;                          // still starting, or being set up
   if (c && k === 'k') return did(search);
   if (e.key === 'Escape') { if ($('.menupop')) return did(closeMenu); if (spot.isOpen()) return did(spot.hide); if (typing) return e.target.blur(); if (document.body.classList.contains('stage')) return did(() => stage(false)); if (disco.hide()) e.preventDefault(); return; }
   if (c && k === 't') return did(V.newTab);
   if (c && k === 'w') return did(() => V.closeTab());
-  if (c && k === 'tab') return did(() => V.nextTab(e.shiftKey ? -1 : 1));
+  if (e.ctrlKey && k === 'tab') return did(() => V.nextTab(e.shiftKey ? -1 : 1));
   if (c && e.shiftKey && (k === 'pageup' || k === 'pagedown')) return did(() => V.shiftTab(k === 'pageup' ? -1 : 1));
   if (c && k === 'f') return did(() => ($('#find') || $('#sidefind')).focus());
   if (e.altKey && k === 'arrowleft') return did(() => V.go(-1));
@@ -196,21 +200,30 @@ addEventListener('keydown', e => {
   did(e.repeat && !k.startsWith('arrow') ? () => {} : f);
 });
 
+// ------------------------------------------------------------ on a Mac the page has to say where the window can be dragged
+if (mac) {
+  const bar = e => e.target.closest('#top, #splash, #mini') && !e.target.closest('button, a, input, .tab, .wave, .m-art');
+  addEventListener('mousedown', e => { if (e.button === 0 && e.detail < 2 && bar(e)) { e.preventDefault(); call('win.drag'); } });
+  addEventListener('dblclick', e => { if (bar(e) && e.target.closest('#top')) call('win.max'); });
+}
+
 // ------------------------------------------------------------ start
 function look() { document.documentElement.toggleAttribute('data-still', !moving()); xmas(); wake(); }
 async function refreshLibrary() { await loadLibrary(); drawItems(); }
 function windowState(s) {
-  document.body.classList.toggle('mini', s.mini); document.body.classList.toggle('max', s.max);
+  document.body.classList.toggle('mini', s.mini); document.body.classList.toggle('max', s.max); document.body.classList.toggle('full', !!s.full);
   requestAnimationFrame(() => { layout(); V.slice(true); });
 }
 const splash = html => { const s = $('#splash'); s.onclick = null; s.className = ''; s.innerHTML = '<img src="img/peeg-logo.png" alt="">' + html; };
 async function waitForSpotify() {
   if (!(await call('spotify.installed'))) throw new Error('nospotify');
   for (let i = 0; i < 90; i++) {
-    const s = await cliJson('status').catch(() => ({}));
+    let lost = false;
+    const s = await cliJson('status').catch(e => { lost = /connect/i.test(e.message); return {}; });
+    if (mac && lost && i > 20) throw new Error('lost');           // seen on a Mac: Spotify runs, but its own tool cannot reach it until Spotify restarts
     if (s.logged_in) { call('spotify.tuck', settings.tuck); return; }
     if (i === 2) await call('spotify.start');
-    if (i === 20 && s.running) { await call('spotify.tuck', false); cli('open').catch(() => {}); }      // you can only sign in where you can see it
+    if (i === 20 && s.running) { await call('spotify.tuck', false); showSpotify().catch(() => {}); }      // you can only sign in where you can see it
     $('#splash p').textContent = s.running ? (i > 20 ? 'Waiting for you to sign in to Spotify' : 'Spotify is waking up') : 'Starting Spotify';
     await new Promise(r => setTimeout(r, 1000));
   }
@@ -234,10 +247,12 @@ async function start() {
   await startUpdates();
   await openCache();
   try { await waitForSpotify(); } catch (e) {
-    splash('<p></p><button class="btn go">Try again</button>'); $('#splash').className = 'stuck';
-    $('#splash button').onclick = () => location.reload();
+    const lost = e.message === 'lost';
+    splash(`<p></p><button class="btn go">${lost ? 'Restart Spotify' : 'Try again'}</button>`); $('#splash').className = 'stuck';
+    $('#splash button').onclick = async () => { if (lost) await call('spotify.restart'); location.reload(); };
     $('#splash p').innerHTML = e.message === 'nospotify'
-      ? 'Peegify needs the Spotify desktop app from spotify.com, version 1.3 or newer. The Microsoft Store version does not have the part Peegify talks to.'
+      ? 'Peegify needs the Spotify desktop app from spotify.com, version 1.3 or newer.' + (mac ? '' : ' The Microsoft Store version does not have the part Peegify talks to.')
+      : lost ? 'Spotify is open, but it does not answer Peegify. Restarting Spotify helps. The music stops for a moment.'
       : h(e.message) + '. Sign in to the Spotify app, then try again.';
     return;
   }
