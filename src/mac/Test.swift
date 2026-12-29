@@ -9,12 +9,15 @@ enum Test {
         host = h
         guard let file = App.environment["PEEGIFY_TEST"], let js = try? String(contentsOfFile: file, encoding: .utf8) else { return }
         units()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+        when({ !h.web.isLoading && h.web.url != nil }) {
             h.web.callAsyncJavaScript(js, arguments: [:], in: nil, in: .page) { r in
                 if case .failure(let e) = r { say("FAIL the test script stopped: \((e as NSError).userInfo["WKJavaScriptExceptionMessage"] ?? e)") }
                 say("END"); exit(0)
             }
         }
+    }
+    private static func when(_ ready: @escaping () -> Bool, _ then: @escaping () -> Void) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { if ready() { then() } else { when(ready, then) } }
     }
     static func say(_ s: String) { print(s); fflush(stdout) }
     static func check(_ name: String, _ ok: Bool) { say((ok ? "ok   " : "FAIL ") + name) }
@@ -75,6 +78,24 @@ enum Test {
                 let during = mine(); f.close()
                 reply(.success(["before": before.map(\.fills), "during": during.map(\.fills)]))
             }
+        case "test.spotify":                                 // what the Dock itself lists, not only what macOS says about the app
+            let s = Spotify.running, p = Process(), out = Pipe(); p.executableURL = URL(fileURLWithPath: "/usr/bin/osascript"); p.standardOutput = out; p.standardError = out
+            p.arguments = ["-e", "tell application \"System Events\" to get name of every UI element of list 1 of process \"Dock\""]
+            p.terminationHandler = { _ in
+                let dock = String(decoding: out.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+                DispatchQueue.main.async { reply(.success(["dock": dock.contains("error") ? "unreadable" : dock.contains("Fake") ? "yes" : "no", "running": s != nil, "hidden": s?.isHidden == true, "active": s?.isActive == true, "icon": Spotify.hasIcon,
+                    "windows": Spotify.windows, "stray": (try? String(contentsOf: App.folder.appendingPathComponent("log.txt"), encoding: .utf8))?.contains("Spotify showed its window") == true] as [String: Any])) }
+            }
+            do { try p.run() } catch { reply(.failure(error)) }
+        case "test.spotify.bare":                            // no icon, but its window comes up
+            Spotify.running?.forceTerminate()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+                let how = NSWorkspace.OpenConfiguration(); how.activates = false
+                how.perform(Selector(("_setAdditionalLSOpenOptions:")), with: ["_kLSOpenOptionUIElementLaunchKey": true] as NSDictionary)
+                NSWorkspace.shared.openApplication(at: Spotify.app, configuration: how) { _, _ in DispatchQueue.main.async { after(3) } }
+            }
+        case "test.spotify.hide": Spotify.running?.hide(); after(0.5)
+        case "test.front": NSApp.activate(ignoringOtherApps: true); after(0.5)
         case "test.reopen": h.show(); after(0.5)
         case "test.pasteboard": reply(.success(NSPasteboard.general.string(forType: .string) ?? ""))
         default: return false

@@ -59,7 +59,20 @@ function thingMenu(x, y, uri, name) {
     k !== 'liked' && (removal(uri, name) || { label: 'Add to your library', icon: 'plus', run: () => V.toggleSaved(uri).catch(bad) }),
   ]);
 }
-function settingsMenu(x, y) {
+// Mac: only a Spotify that Peegify started has no Dock icon
+const docked = () => mac && settings.tuck ? call('spotify.icon').catch(() => false) : false;
+const askUndock = () => spot.confirm('Take Spotify out of the Dock?', 'Spotify restarts for that, so the music stops. Press play again afterwards.', 'Restart Spotify', async () => {
+  save({ undock: 2 });
+  await call('spotify.restart'); location.reload();
+});
+async function offerUndock() {
+  const tried = settings.undock === 2, still = await docked();
+  if (tried) save({ undock: still ? 1 : 0 });
+  if (!still || settings.undock === 1 && !tried) return;           // 1: a restart did not help here, so it stops asking
+  if (tried) toast('Spotify put itself back in the Dock'); else toast('Spotify is still in your Dock', '', { label: 'Take it out', run: askUndock });
+}
+async function settingsMenu(x, y) {
+  const inDock = await docked();
   const flip = (key, then) => () => { save({ [key]: !settings[key] }); then?.(); };
   menu(x, y, [
     { head: 'Look' },
@@ -69,7 +82,8 @@ function settingsMenu(x, y) {
     '-',
     { label: 'Lyrics from lrclib.net', on: settings.lyrics, run: flip('lyrics', lyrics.loadLyrics) },
     '-',
-    { label: mac ? 'Keep Spotify hidden' : 'Keep Spotify off the taskbar', on: settings.tuck, run: flip('tuck', () => call('spotify.tuck', settings.tuck)) },
+    { label: mac ? 'Keep Spotify hidden' : 'Keep Spotify off the taskbar', on: settings.tuck, run: flip('tuck', () => call('spotify.tuck', settings.tuck, true)) },
+    inDock && { label: 'Take Spotify out of the Dock', icon: 'x', run: askUndock },
     '-',
     { label: 'New playlist', icon: 'plus', run: () => newPlaylist() },
     { label: 'Reload library', icon: 'repeat', run: () => refreshLibrary().then(() => toast('Library is up to date'), bad) },
@@ -243,7 +257,7 @@ async function start() {
   const resting = s => { rest(s); look(); }; on('rest', resting); resting(await call('win.rest'));
   document.addEventListener('route', drawItems);
   document.addEventListener('library', drawItems);
-  call('spotify.tuck', settings.tuck);
+  call('spotify.tuck', settings.tuck, true);
   await startUpdates();
   await openCache();
   try { await waitForSpotify(); } catch (e) {
@@ -261,6 +275,7 @@ async function start() {
   startResize(); startPanels(); startDrops(); startQueueDrag(); startTabDrag(); drawSide(); V.render();
   $('#splash').classList.add('done'); setTimeout(() => $('#splash').remove(), 700);
   await startPlayer();
+  offerUndock();
   detail(V.liked().uri).then(drawItems);
   loadLibrary().then(() => { drawItems(); if ($('#view').classList.contains('v-home')) { V.keepScroll(); V.render(); } }).catch(bad);
   setInterval(() => { if (!document.hidden) { loadLibrary().then(drawItems).catch(() => {}); xmas(); } }, 10 * 60000);

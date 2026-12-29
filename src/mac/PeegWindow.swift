@@ -83,7 +83,8 @@ final class PeegWindow: NSObject, NSWindowDelegate, WKScriptMessageHandler, WKNa
         case "media": media.act(text(0), a.count > 1 ? (a[1] as? NSNumber)?.doubleValue ?? 0 : 0) { reply(.success($0)) }
         case "media.state": reply(.success(media.state()))
         case "spotify.start": Spotify.start(); yes()
-        case "spotify.tuck": Spotify.tuck(flag(0)); yes()
+        case "spotify.tuck": if a.count > 1 { Spotify.wanted = !flag(0) }; Spotify.tuck(flag(0)); yes()      // the second one: this is your setting
+        case "spotify.icon": reply(.success(Spotify.hasIcon))
         case "spotify.show": Spotify.show(); yes()
         case "spotify.restart": Spotify.restart(yes)
         case "spotify.quality": reply(.success(Spotify.quality(text(0))))

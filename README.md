@@ -50,7 +50,11 @@ You need macOS 13 or newer, on Apple silicon or Intel, and the Spotify app from 
    it the rest still works.
 
 What is different there: ⌘ does what Ctrl does on Windows, and `K` plays and pauses. The red button only puts the window away, the Dock icon
-brings it back, and ⌘Q quits. Spotify's window is hidden, but its Dock icon stays, because Peegify does not change Spotify.
+brings it back, and ⌘Q quits. 
+Peegify starts Spotify hidden and without a Dock icon. Open Spotify yourself and it is a normal app again. If Spotify was already running,
+for example because it opens when you log in, Peegify offers to restart it, which takes the icon away. An icon you keep in the Dock
+yourself stays: right-click it and choose **Options → Remove from Dock**.
+
 Settings are in `~/Library/Application Support/Peegify` and the web view's own storage.
 
 ## Updates
